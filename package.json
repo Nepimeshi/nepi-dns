@@ -1,7 +1,8 @@
 {
   "name": "nepi-dns",
   "productName": "Nepi DNS",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "license": "CC-BY-NC-SA-4.0",
   "description": "Nepi DNS — Modern Gaming V2Ray Client with TUN Mode, Per-App Proxy, Live Network Monitor, Speed Limits & App Blocking",
   "main": "src/main/index.js",
   "author": "Nepi DNS",

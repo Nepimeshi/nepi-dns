@@ -32,7 +32,7 @@ $header.BackColor = $bgCard
 $form.Controls.Add($header)
 
 $lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = "NEPI DNS  v1.0.0"
+$lblTitle.Text = "NEPI DNS  v1.0.1"
 $lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 16, [System.Drawing.FontStyle]::Bold)
 $lblTitle.ForeColor = $textLight
 $lblTitle.Location = New-Object System.Drawing.Point(24, 14)
@@ -236,7 +236,7 @@ start /b "" cmd /c "timeout /t 2 >nul & rmdir /S /Q `"$targetDir`""
     $regKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NepiDNS"
     New-Item -Path $regKey -Force | Out-Null
     Set-ItemProperty -Path $regKey -Name "DisplayName" -Value "Nepi DNS"
-    Set-ItemProperty -Path $regKey -Name "DisplayVersion" -Value "1.0.0"
+    Set-ItemProperty -Path $regKey -Name "DisplayVersion" -Value "1.0.1"
     Set-ItemProperty -Path $regKey -Name "Publisher" -Value "Nepi DNS"
     Set-ItemProperty -Path $regKey -Name "InstallLocation" -Value $targetDir
     Set-ItemProperty -Path $regKey -Name "DisplayIcon" -Value $iconPath

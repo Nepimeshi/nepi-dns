@@ -2,6 +2,7 @@ let appState = null;
 let vpnStatus = { status: 'disconnected' };
 let isAdmin = false;
 let pings = {};
+let serverSortMode = 'default';
 let appPings = {}; // exeName -> { ms, target }
 let runningAppsCache = [];
 let latestAppMonitors = [];
@@ -287,7 +288,7 @@ function renderDashboard() {
 
   const hint = $('dashAppSummary');
   if (s.routingMode === 'global') {
-    hint.innerHTML = 'All apps &amp; games (including <strong>World of Warcraft</strong> &amp; <strong>Firestorm</strong>) route through Nepi DNS.';
+    hint.innerHTML = 'All apps &amp; online games on your PC route through Nepi DNS.';
   } else if (s.routingMode === 'per-app-include') {
     const names = appState.selectedApps.map((a) => `<code>${escapeHtml(a.name)}</code>`).join(', ') || '<em>None selected</em>';
     hint.innerHTML = `<strong>Split Tunnel:</strong> ONLY ${names} use Nepi DNS. Everything else stays direct.`;
@@ -300,7 +301,7 @@ function renderDashboard() {
   if (appState.nodes.length === 0) {
     quick.innerHTML = '<div class="empty-state">No servers yet. Add a subscription or paste a V2Ray link in <strong>Servers &amp; Subs</strong>.</div>';
   } else {
-    quick.innerHTML = appState.nodes
+    quick.innerHTML = getSortedNodes(appState.nodes)
       .slice(0, 12)
       .map((n) => {
         const isSel = n.id === appState.selectedNodeId;
@@ -367,7 +368,7 @@ function renderPerAppMonitor() {
   $('navMonitorCount').textContent = latestAppMonitors.filter((m) => m.activeConns > 0).length;
 
   if (items.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">Connect to a server and open apps (like WoW or Chrome) to monitor live per-app VPN bandwidth, ping, and speed limits!</div>';
+    listEl.innerHTML = '<div class="empty-state">Connect to a server and open your games or apps to monitor live per-app VPN bandwidth, ping, and speed limits!</div>';
     return;
   }
 
@@ -442,6 +443,25 @@ function renderPerAppMonitor() {
     .join('');
 }
 
+function getSortedNodes(nodes) {
+  const arr = [...nodes];
+  if (serverSortMode === 'ping') {
+    const pingRank = (id) => {
+      const ms = pings[id];
+      if (typeof ms === 'number' && ms > 0) return ms;
+      if (ms === undefined) return 999998; // untested
+      return 999999; // timeout (-1)
+    };
+    arr.sort((a, b) => pingRank(a.id) - pingRank(b.id));
+  } else if (serverSortMode === 'gaming') {
+    const scoreRank = { great: 0, good: 1, ok: 2, warn: 3 };
+    arr.sort((a, b) => (scoreRank[a.gamingScore] ?? 9) - (scoreRank[b.gamingScore] ?? 9));
+  } else if (serverSortMode === 'name') {
+    arr.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return arr;
+}
+
 function renderServersView() {
   if (!appState) return;
   const subsEl = $('subsContainer');
@@ -479,8 +499,10 @@ function renderServersView() {
   }
 
   const q = ($('serverSearch').value || '').toLowerCase().trim();
-  const filtered = appState.nodes.filter(
-    (n) => !q || n.name.toLowerCase().includes(q) || n.protocol.toLowerCase().includes(q) || n.host.toLowerCase().includes(q)
+  const filtered = getSortedNodes(
+    appState.nodes.filter(
+      (n) => !q || n.name.toLowerCase().includes(q) || n.protocol.toLowerCase().includes(q) || n.host.toLowerCase().includes(q)
+    )
   );
 
   const listEl = $('serversList');
@@ -533,7 +555,7 @@ function renderSelectedApps() {
   if (!appState) return;
   const el = $('selectedAppsList');
   if (appState.selectedApps.length === 0) {
-    el.innerHTML = '<div class="empty-state">No apps selected. Click <strong>+ WoW / Firestorm Preset</strong> or <strong>+ Browse .exe File</strong>.</div>';
+    el.innerHTML = '<div class="empty-state">No apps selected. Click <strong>+ Gaming Launchers Preset</strong> or <strong>+ Browse .exe File</strong>.</div>';
     return;
   }
   el.innerHTML = appState.selectedApps
@@ -676,9 +698,10 @@ function bindEvents() {
 
   $('brandLogoBtn').onclick = (e) => spawnFlutter(e.clientX, e.clientY, ['#6366f1', '#06b6d4', '#10b981', '#fbbf24'], 24);
 
-  document.querySelectorAll('.nav-item').forEach((btn) => {
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
     btn.onclick = () => switchView(btn.dataset.view);
   });
+  $('btnOpenDonateModal').onclick = () => $('modalDonate').classList.remove('hidden');
 
   $('btnGoServers').onclick = () => switchView('servers');
   $('btnPower').onclick = (e) => handleToggleConnect(null, e);
@@ -751,6 +774,11 @@ function bindEvents() {
   };
 
   $('serverSearch').oninput = () => renderServersView();
+  $('serverSort').onchange = (e) => {
+    serverSortMode = e.target.value;
+    renderDashboard();
+    renderServersView();
+  };
   $('monAppFilter').oninput = () => renderPerAppMonitor();
 
   $('btnPingAll').onclick = async () => {
@@ -806,6 +834,22 @@ function bindEvents() {
 
   // Delegated clicks
   document.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('[data-copy-addr]');
+    if (copyBtn) {
+      const addr = copyBtn.dataset.copyAddr;
+      const label = copyBtn.dataset.copyLabel;
+      try {
+        await navigator.clipboard.writeText(addr);
+        copyBtn.textContent = 'Copied!';
+        spawnFlutter(e.clientX, e.clientY, ['#f472b6', '#fbbf24', '#10b981', '#6366f1'], 18);
+        toast(`Copied ${label} address! Thank you for supporting Nepi DNS.`, 'success');
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
+      } catch {
+        toast('Could not access clipboard — you can select & copy the address manually.', 'error');
+      }
+      return;
+    }
+
     const pingAppBtn = e.target.closest('[data-ping-app]');
     if (pingAppBtn) {
       const appName = pingAppBtn.dataset.pingApp;
@@ -923,13 +967,13 @@ function bindEvents() {
     await addAppsToSelected([{ name: val, label: 'Custom App' }]);
   };
 
-  $('btnAddWowPreset').onclick = async (e) => {
+  $('btnAddGamingPreset').onclick = async (e) => {
     spawnFlutter(e.clientX, e.clientY, ['#f59e0b', '#6366f1', '#10b981'], 18);
     await addAppsToSelected([
-      { name: 'Wow.exe', label: 'World of Warcraft (Retail / Firestorm)' },
-      { name: 'WowClassic.exe', label: 'World of Warcraft Classic' },
-      { name: 'FirestormLauncher.exe', label: 'Firestorm Launcher' },
-      { name: 'Battle.net.exe', label: 'Battle.net' }
+      { name: 'steam.exe', label: 'Steam' },
+      { name: 'EpicGamesLauncher.exe', label: 'Epic Games Launcher' },
+      { name: 'Discord.exe', label: 'Discord' },
+      { name: 'RiotClientServices.exe', label: 'Riot Client' }
     ]);
   };
 

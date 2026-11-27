@@ -48,7 +48,7 @@
   <div id="adminBanner" class="admin-banner hidden">
     <div class="admin-banner-text">
       <strong>Administrator required for TUN Mode &amp; Speed Limits:</strong>
-      Nepi DNS needs Admin rights to create the virtual VPN adapter so games like WoW / Firestorm route cleanly.
+      Nepi DNS needs Admin rights to create the virtual VPN adapter so games and apps route cleanly.
     </div>
     <button id="btnRelaunchAdmin" class="btn btn-warning btn-sm flutter-btn">Relaunch as Admin</button>
   </div>
@@ -82,6 +82,10 @@
         <button class="nav-item" data-view="settings">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
+        </button>
+        <button class="nav-item nav-donate" id="btnOpenDonateModal">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Donate / Support</span>
         </button>
       </nav>
 
@@ -180,7 +184,7 @@
           <div class="card hover-lift">
             <div class="card-header">
               <h3>Gaming &amp; Routing Mode</h3>
-              <label class="switch-inline" title="TUN Mode creates a virtual VPN adapter so WoW / Firestorm works">
+              <label class="switch-inline" title="TUN Mode creates a virtual VPN adapter so all games work">
                 <span>TUN Mode</span>
                 <input type="checkbox" id="dashTunToggle" checked />
                 <span class="slider"></span>
@@ -242,7 +246,7 @@
 
         <!-- Quick Block / Limit Any App Bar -->
         <div class="card quick-control-bar">
-          <input type="text" id="monManualAppInput" class="input" placeholder="Enter any app (e.g. OneDrive.exe, chrome.exe, Wow.exe) to block or limit..." />
+          <input type="text" id="monManualAppInput" class="input" placeholder="Enter any app (e.g. OneDrive.exe, chrome.exe, steam.exe) to block or limit..." />
           <select id="monManualLimitSelect" class="input select-sm">
             <option value="0">Unlimited Speed</option>
             <option value="50">Limit: 50 KB/s</option>
@@ -315,6 +319,12 @@
 
         <div class="toolbar">
           <input type="text" id="serverSearch" class="input" placeholder="Search servers by name, protocol, or host..." />
+          <select id="serverSort" class="input select-sm" title="Sort servers">
+            <option value="default">Sort: Default</option>
+            <option value="ping">Sort: Lowest Ping</option>
+            <option value="gaming">Sort: Gaming Ready</option>
+            <option value="name">Sort: Name (A–Z)</option>
+          </select>
           <button id="btnPingAll" class="btn btn-secondary flutter-btn">Test All Pings</button>
         </div>
 
@@ -348,10 +358,10 @@
           <div class="card">
             <div class="card-header">
               <h3>Selected Applications</h3>
-              <button id="btnAddWowPreset" class="btn btn-ghost btn-sm flutter-btn">+ WoW / Firestorm Preset</button>
+              <button id="btnAddGamingPreset" class="btn btn-ghost btn-sm flutter-btn">+ Gaming Launchers Preset</button>
             </div>
             <div class="manual-exe-row">
-              <input type="text" id="manualExeInput" class="input" placeholder="Type exe name (e.g. Wow.exe)" />
+              <input type="text" id="manualExeInput" class="input" placeholder="Type exe name (e.g. game.exe)" />
               <button id="btnAddManualExe" class="btn btn-secondary flutter-btn">Add</button>
             </div>
             <div id="selectedAppsList" class="app-list"></div>
@@ -375,7 +385,7 @@
         <div class="view-header">
           <div>
             <h2>Settings</h2>
-            <p class="muted">Pre-tuned for World of Warcraft &amp; Firestorm. Critical changes auto-reconnect cleanly.</p>
+            <p class="muted">Pre-tuned for low-latency online gaming. Critical changes auto-reconnect cleanly.</p>
           </div>
           <button id="btnResetDefaults" class="btn btn-secondary flutter-btn">Reset Gaming Defaults</button>
         </div>
@@ -395,7 +405,7 @@
           <div class="setting-row">
             <div>
               <div class="setting-title">TUN Mode (Virtual VPN Adapter)</div>
-              <div class="setting-desc">Required for games (WoW, Firestorm), Per-App Proxy, and Per-App Blocking.</div>
+              <div class="setting-desc">Required for online games, Per-App Proxy, and Per-App Blocking.</div>
             </div>
             <label class="switch">
               <input type="checkbox" id="setTunMode" />
@@ -498,6 +508,54 @@
       <div class="modal-actions">
         <button class="btn btn-ghost" data-close-modal="modalImport">Cancel</button>
         <button id="btnConfirmImport" class="btn btn-primary flutter-btn">Import Servers</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Donate / Support -->
+  <div id="modalDonate" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <h3>&#10084; Support Nepi DNS</h3>
+      <p class="muted">Nepi DNS is 100% free &amp; non-commercial. Click any address below to copy it and support development!</p>
+      <div class="donate-list">
+        <div class="donate-row">
+          <div>
+            <div class="donate-coin">BTC <span class="badge">Bitcoin</span></div>
+            <div class="donate-addr">bc1q94hhvl2el957z5z5y0tuh2umra5gze2p2uyz07</div>
+          </div>
+          <button class="btn btn-secondary btn-sm flutter-btn" data-copy-addr="bc1q94hhvl2el957z5z5y0tuh2umra5gze2p2uyz07" data-copy-label="BTC (Bitcoin)">Copy</button>
+        </div>
+        <div class="donate-row">
+          <div>
+            <div class="donate-coin">BNB <span class="badge">BNB Smart Chain (BEP20)</span></div>
+            <div class="donate-addr">0xcef301F37CBE1a97C8c9130d8401AE24da1072A2</div>
+          </div>
+          <button class="btn btn-secondary btn-sm flutter-btn" data-copy-addr="0xcef301F37CBE1a97C8c9130d8401AE24da1072A2" data-copy-label="BNB (BEP20)">Copy</button>
+        </div>
+        <div class="donate-row">
+          <div>
+            <div class="donate-coin">ETH <span class="badge">Ethereum Mainnet (ERC20)</span></div>
+            <div class="donate-addr">0xcef301F37CBE1a97C8c9130d8401AE24da1072A2</div>
+          </div>
+          <button class="btn btn-secondary btn-sm flutter-btn" data-copy-addr="0xcef301F37CBE1a97C8c9130d8401AE24da1072A2" data-copy-label="ETH (ERC20)">Copy</button>
+        </div>
+        <div class="donate-row">
+          <div>
+            <div class="donate-coin">USDT <span class="badge">Ethereum Mainnet (ERC20)</span></div>
+            <div class="donate-addr">0xcef301F37CBE1a97C8c9130d8401AE24da1072A2</div>
+          </div>
+          <button class="btn btn-secondary btn-sm flutter-btn" data-copy-addr="0xcef301F37CBE1a97C8c9130d8401AE24da1072A2" data-copy-label="USDT (ERC20)">Copy</button>
+        </div>
+        <div class="donate-row">
+          <div>
+            <div class="donate-coin">USDT <span class="badge">TRON (TRC20)</span></div>
+            <div class="donate-addr">TUUsKYeifSGDW8LUXhm1CabfxGSYbmjLvR</div>
+          </div>
+          <button class="btn btn-secondary btn-sm flutter-btn" data-copy-addr="TUUsKYeifSGDW8LUXhm1CabfxGSYbmjLvR" data-copy-label="USDT (TRC20)">Copy</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary flutter-btn" data-close-modal="modalDonate">Close</button>
       </div>
     </div>
   </div>

@@ -30,7 +30,7 @@ function buildXrayConfig(rawXrayConfig, localSocksPort = 10809) {
 
 /**
  * Builds a sing-box 1.14+ compliant configuration for Nepi DNS,
- * optimized for gaming (WoW / Firestorm), Per-App Proxy, and Per-App Internet Blocking.
+ * optimized for online gaming, Per-App Proxy, and Per-App Internet Blocking.
  */
 function buildSingBoxConfig(node, settings = {}) {
   const {

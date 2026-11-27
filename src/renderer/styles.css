@@ -762,6 +762,16 @@ input:checked + .slider::after { transform: translateX(18px); }
   padding: 22px; display: flex; flex-direction: column; gap: 10px;
   animation: viewEnter 0.25s var(--spring);
 }
+.modal-wide { width: 540px; }
+.nav-donate { color: #f472b6; margin-top: 6px; }
+.nav-donate:hover { background: rgba(244, 114, 182, 0.14); color: #fbcfe8; }
+.donate-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.donate-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; background: rgba(9, 12, 20, 0.8); border: 1px solid var(--border); border-radius: 10px;
+}
+.donate-coin { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+.donate-addr { font-family: Consolas, monospace; font-size: 11.5px; color: #a5b4fc; word-break: break-all; user-select: text; }
 .field-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 4px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 

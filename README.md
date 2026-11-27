@@ -1,20 +1,27 @@
 # Nepi DNS
 
-**Nepi DNS** is a modern Windows V2Ray / Xray / sing-box desktop client built for low-latency gaming (World of Warcraft, Firestorm, Battle.net, Steam), per-app split tunneling, live per-app network monitoring, bandwidth limiting, and app-level internet blocking.
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-6366f1?style=flat-square)
+![Core](https://img.shields.io/badge/core-sing--box%20%2B%20Xray--core-10b981?style=flat-square)
+![License](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0%20(Non--Commercial)-f59e0b?style=flat-square)
+
+**Nepi DNS** is a modern, free, open-source Windows V2Ray / Xray / sing-box desktop client engineered for **low-latency online gaming**, **per-app split tunneling**, **live per-app network monitoring**, **bandwidth limiting**, and **app-level internet blocking**.
+
+> **Non-Commercial Notice:** Nepi DNS is free for personal, non-commercial use. **Selling, reselling, or bundling this software into paid products is strictly prohibited.** See [LICENSE](LICENSE).
 
 ---
 
 ## Features
 
 * **Dual-Core Gaming Engine (`sing-box 1.14` + `Xray-core v26`):**
-  * Runs **TUN Mode** (`NepiDNS-TUN`) via `sing-box` so games that ignore Windows System Proxy work out of the box with full TCP + UDP routing and clean DNS (no broken FakeIP, zero DNS loops).
+  * Runs **TUN Mode** (`NepiDNS-TUN`) via `sing-box` so online games and launchers that ignore Windows System Proxy route seamlessly with full TCP + UDP support and loop-free DNS.
   * Automatically chains **native `xray.exe`** for Xray v26 JSON configs—supporting **XHTTP**, **ML-DSA-65 Reality**, **Hysteria 2 (`finalmask` / `salamander`)**, **VLESS**, **VMess**, **Trojan**, **Shadowsocks**, and **TUIC**.
-* **Custom Subscriptions & JSON Import:**
+* **Custom Subscriptions, JSON Import & Ping Sorting:**
   * Supports Base64/plain share-link subscriptions, **Xray JSON array** subscriptions, **sing-box JSON**, and local **`.json` file import** (`+ Import JSON File`).
-  * Tracks **subscription data limits** (Used / Total GB progress bar) and **expiration countdown** directly in the Dashboard and sidebar.
+  * **Sort servers by Lowest Ping, Gaming Ready status, or Name**, with parallel TCP ping testing.
+  * Tracks **subscription data limits** (Used / Total GB progress bar) and **expiration countdown** directly on the Dashboard and sidebar.
 * **Per-App Proxy (Split Tunneling):**
   * Route **Global (All Apps)**, **Only Selected Apps**, or **Bypass Selected Apps**.
-  * Includes a **Running Apps Scanner**, native `.exe` file browser, and 1-click **WoW / Firestorm Preset**.
+  * Includes a **Running Apps Scanner**, native `.exe` file browser, and 1-click **Gaming Launchers Preset**.
 * **Live Network Monitor & Bandwidth Control:**
   * Real-time **per-app Download/Upload speed** and total VPN vs. Direct data usage, plus a live throughput waveform graph.
   * **Real Per-App Ping (`📡`):** Click to measure live latency to an app's active remote server.
@@ -69,6 +76,29 @@ npm start
 
 ---
 
-## License
+## Security & Privacy
 
-[MIT](LICENSE)
+* All subscriptions, configs, and logs stay **100% local** on your PC (`%APPDATA%\Nepi DNS\`).
+* Nepi DNS contains **no telemetry, analytics, or remote tracking**.
+* See [SECURITY.md](SECURITY.md) for vulnerability reporting and security architecture details.
+
+---
+
+## Support & Donations
+
+Nepi DNS is 100% free and non-commercial. If you'd like to support ongoing development, you can donate via cryptocurrency:
+
+| Cryptocurrency | Network | Receiving Address |
+| :--- | :--- | :--- |
+| **BTC** | Bitcoin | `bc1q94hhvl2el957z5z5y0tuh2umra5gze2p2uyz07` |
+| **BNB** | BNB Smart Chain (BEP20) | `0xcef301F37CBE1a97C8c9130d8401AE24da1072A2` |
+| **ETH** | Ethereum Mainnet (ERC20) | `0xcef301F37CBE1a97C8c9130d8401AE24da1072A2` |
+| **USDT** | Ethereum Mainnet (ERC20) | `0xcef301F37CBE1a97C8c9130d8401AE24da1072A2` |
+| **USDT** | TRON (TRC20) | `TUUsKYeifSGDW8LUXhm1CabfxGSYbmjLvR` |
+
+---
+
+## Contributing & License
+
+* Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+* Licensed under **CC BY-NC-SA 4.0 (Non-Commercial)** — see [LICENSE](LICENSE). No commercial use or reselling is permitted.

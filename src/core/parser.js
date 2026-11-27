@@ -32,7 +32,7 @@ function evaluateGamingCompat({ protocol, transport, security, host, sni }) {
     return {
       score: 'great',
       label: 'Gaming Ready (UDP)',
-      note: 'Native UDP-based protocol — ideal for World of Warcraft & Firestorm.'
+      note: 'Native UDP-based protocol — ideal for online gaming and low-latency voice.'
     };
   }
   if (s === 'reality') {
@@ -57,7 +57,7 @@ function evaluateGamingCompat({ protocol, transport, security, host, sni }) {
       return {
         score: 'warn',
         label: 'CDN / WS (May drop games)',
-        note: 'WebSocket over CDN often fails or disconnects on WoW login (BLZ51901016). Prefer Reality, Hysteria2, or direct TCP.'
+        note: 'WebSocket over CDN can drop game connections or cause high jitter. Prefer Reality, Hysteria2, or direct TCP.'
       };
     }
     return {

@@ -29,7 +29,7 @@ const tmpFile = path.join(os.tmpdir(), 'vortex-test-config.json');
 
 const modes = [
   { tunMode: true, routingMode: 'global', selectedApps: [] },
-  { tunMode: true, routingMode: 'per-app-include', selectedApps: ['Wow.exe', 'FirestormLauncher.exe'] },
+  { tunMode: true, routingMode: 'per-app-include', selectedApps: ['steam.exe', 'Discord.exe'] },
   { tunMode: true, routingMode: 'per-app-exclude', selectedApps: ['chrome.exe'] },
   { tunMode: false, routingMode: 'global', selectedApps: [] }
 ];

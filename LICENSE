@@ -1,21 +1,40 @@
-MIT License
+Nepi DNS Non-Commercial License (CC BY-NC-SA 4.0)
 
-Copyright (c) 2026 Nepimeshi
+Copyright (c) 2026 Nepimeshi. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This project and its source code, builds, installers, artwork, and documentation
+are licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International License (CC BY-NC-SA 4.0).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+SUMMARY OF TERMS:
 
+You are FREE to:
+  1. Use — Download, install, and use Nepi DNS for personal, non-commercial use.
+  2. Share — Copy and redistribute the material in any medium or format for
+     non-commercial purposes, provided you give proper credit to Nepimeshi.
+  3. Adapt — Remix, transform, and build upon the material for non-commercial
+     purposes, provided you distribute your contributions under this exact same
+     Non-Commercial license.
+
+STRICT PROHIBITIONS (NO COMMERCIAL USE OR RESELLING):
+  1. NO SELLING — You may NOT sell, resell, rent, lease, sublicense, or charge
+     any fee (including subscriptions, paywalls, or paid bundles) for Nepi DNS,
+     modified versions of Nepi DNS, or any derivative work.
+  2. NO COMMERCIAL DISTRIBUTION — You may NOT bundle Nepi DNS with any paid
+     VPN service, commercial proxy panel, paid software suite, or monetized
+     installer without explicit prior written permission from the copyright
+     holder (Nepimeshi).
+  3. ATTRIBUTION & SHARE-ALIKE — Any non-commercial fork or redistribution must
+     retain this copyright notice, credit Nepimeshi with a link to
+     https://github.com/Nepimeshi/nepi-dns, and remain under CC BY-NC-SA 4.0.
+
+Full legal code of CC BY-NC-SA 4.0:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+DISCLAIMER OF WARRANTY:
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+AUTHOR OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

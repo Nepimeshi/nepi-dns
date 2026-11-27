@@ -5,10 +5,7 @@ const DEFAULT_STATE = {
   subscriptions: [],
   nodes: [],
   selectedNodeId: null,
-  selectedApps: [
-    { name: 'Wow.exe', label: 'World of Warcraft', preset: true },
-    { name: 'FirestormLauncher.exe', label: 'Firestorm Launcher', preset: true }
-  ],
+  selectedApps: [],
   blockedApps: [], // e.g. ['OneDrive.exe']
   appSpeedLimits: {}, // e.g. { 'chrome.exe': 1024 } in KB/s (0 = unlimited)
   settings: {
