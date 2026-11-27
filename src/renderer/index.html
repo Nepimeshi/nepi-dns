@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nepi DNS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Animated Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- Particle Canvas for Fun Interactive Flutters -->
+  <canvas id="fxCanvas" class="fx-canvas"></canvas>
+
+  <!-- Custom Titlebar -->
+  <header class="titlebar">
+    <div class="titlebar-brand">
+      <div class="brand-logo" id="brandLogoBtn" title="Nepi DNS">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3">
+          <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" stroke-linejoin="round"/>
+          <path d="M12 22V12M12 12L3 7M12 12l9-5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="brand-name">NEPI DNS</span>
+      <span class="brand-tag">Gaming V2Ray</span>
+    </div>
+
+    <div class="titlebar-right">
+      <div id="autoReconnectPill" class="reconnect-pill hidden">
+        <span class="spin-dot"></span>
+        <span id="autoReconnectText">Applying changes...</span>
+      </div>
+      <div id="adminBadge" class="admin-badge">Checking...</div>
+      <div class="win-controls">
+        <button id="btnMin" class="win-btn" title="Minimize">&#8211;</button>
+        <button id="btnMax" class="win-btn" title="Maximize">&#9723;</button>
+        <button id="btnClose" class="win-btn win-close" title="Close">&times;</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Admin Warning Banner -->
+  <div id="adminBanner" class="admin-banner hidden">
+    <div class="admin-banner-text">
+      <strong>Administrator required for TUN Mode &amp; Speed Limits:</strong>
+      Nepi DNS needs Admin rights to create the virtual VPN adapter so games like WoW / Firestorm route cleanly.
+    </div>
+    <button id="btnRelaunchAdmin" class="btn btn-warning btn-sm flutter-btn">Relaunch as Admin</button>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="monitor">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Network Monitor</span>
+          <span id="navMonitorCount" class="nav-pill">0</span>
+        </button>
+        <button class="nav-item" data-view="servers">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/></svg>
+          <span>Servers &amp; Subs</span>
+          <span id="navNodeCount" class="nav-pill">0</span>
+        </button>
+        <button class="nav-item" data-view="apps">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Per-App Proxy</span>
+          <span id="navAppCount" class="nav-pill">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <!-- Persistent Subscription Quota Widget in Sidebar -->
+      <div class="sidebar-bottom">
+        <div id="sidebarSubQuota" class="quota-mini-card">
+          <div class="quota-mini-top">
+            <span id="quotaSubTitle" class="quota-title">No Subscription</span>
+            <span id="quotaExpireTag" class="quota-expire">Custom</span>
+          </div>
+          <div class="quota-track">
+            <div id="quotaBarFill" class="quota-fill" style="width: 0%"></div>
+          </div>
+          <div id="quotaSubText" class="quota-sub">Add a subscription to track data</div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="mini-status">
+            <span id="sidebarDot" class="status-dot offline"></span>
+            <span id="sidebarStatusText">Disconnected</span>
+          </div>
+          <div class="mini-sub" id="sidebarModeText">TUN • Global</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- VIEW: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <!-- Hero Power & Live Graph Card -->
+        <div class="hero-card">
+          <div class="hero-left">
+            <button id="btnPower" class="power-btn disconnected" title="Connect / Disconnect">
+              <div class="power-ripple"></div>
+              <div class="power-ripple delay"></div>
+              <div class="power-orbit"></div>
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0" stroke-linecap="round"/>
+                <line x1="12" y1="2" x2="12" y2="12" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <div class="hero-status">
+              <div id="heroStatusLabel" class="hero-status-label">Disconnected</div>
+              <div id="heroServerName" class="hero-server-name">No server selected</div>
+              <div class="hero-pills-row">
+                <div id="heroGamingBadge" class="gaming-pill hidden"></div>
+                <div id="heroBlockedCount" class="gaming-pill warn hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-right">
+            <div class="hero-stats">
+              <div class="stat-box">
+                <div class="stat-label">&#8595; Download</div>
+                <div id="statDlSpeed" class="stat-value emerald">0 KB/s</div>
+                <div id="statDlTotal" class="stat-sub">Total: 0 MB</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">&#8593; Upload</div>
+                <div id="statUlSpeed" class="stat-value indigo">0 KB/s</div>
+                <div id="statUlTotal" class="stat-sub">Total: 0 MB</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Active Apps</div>
+                <div id="statConnCount" class="stat-value">0</div>
+                <div id="statTunBadge" class="stat-sub">TUN Mode ON</div>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="speedChart" width="420" height="64"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subscription Usage Bar (Full Width on Dashboard) -->
+        <div id="dashQuotaCard" class="card quota-banner">
+          <div class="quota-banner-top">
+            <div class="quota-banner-left">
+              <span class="quota-icon">&#128202;</span>
+              <div>
+                <div id="dashQuotaName" class="quota-banner-title">Subscription Data Usage</div>
+                <div id="dashQuotaDetail" class="muted">No active subscription with data limit yet — add one in Servers &amp; Subs.</div>
+              </div>
+            </div>
+            <div id="dashQuotaExpiry" class="badge">Unlimited / Permanent</div>
+          </div>
+          <div class="quota-track lg">
+            <div id="dashQuotaFill" class="quota-fill shimmer" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Quick Controls Grid -->
+        <div class="grid-2">
+          <div class="card hover-lift">
+            <div class="card-header">
+              <h3>Gaming &amp; Routing Mode</h3>
+              <label class="switch-inline" title="TUN Mode creates a virtual VPN adapter so WoW / Firestorm works">
+                <span>TUN Mode</span>
+                <input type="checkbox" id="dashTunToggle" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p class="card-desc">Changes auto-reconnect instantly so your new rules take effect right away.</p>
+            <div class="segmented" id="dashRoutingSegment">
+              <button class="seg-btn active" data-mode="global">Global (All)</button>
+              <button class="seg-btn" data-mode="per-app-include">Only Selected</button>
+              <button class="seg-btn" data-mode="per-app-exclude">Bypass Selected</button>
+            </div>
+            <div id="dashAppSummary" class="hint-box"></div>
+          </div>
+
+          <div class="card hover-lift">
+            <div class="card-header">
+              <h3>Quick Server Picker</h3>
+              <button class="btn btn-ghost btn-sm flutter-btn" id="btnGoServers">Manage All &rarr;</button>
+            </div>
+            <div id="dashServerList" class="quick-server-list">
+              <div class="empty-state">No servers yet. Add a subscription or paste a V2Ray link in <strong>Servers &amp; Subs</strong>.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: NETWORK MONITOR -->
+      <section id="view-monitor" class="view">
+        <div class="view-header">
+          <div>
+            <h2>Network Monitor &amp; Bandwidth Control</h2>
+            <p class="muted">See live per-app VPN usage, test real app ping, apply speed limits, or completely block internet for any app.</p>
+          </div>
+          <div class="header-actions">
+            <span id="connLiveBadge" class="badge">Disconnected</span>
+            <button id="btnClearLogs" class="btn btn-secondary btn-sm flutter-btn">Clear Logs</button>
+          </div>
+        </div>
+
+        <!-- Monitor Summary Strip -->
+        <div class="monitor-strip">
+          <div class="m-stat">
+            <span class="m-label">Total Live Speed</span>
+            <strong id="monTotalSpeed" class="m-val emerald">0 KB/s</strong>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">Total Session Data</span>
+            <strong id="monTotalData" class="m-val">0 MB</strong>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">Apps Using VPN</span>
+            <strong id="monVpnApps" class="m-val indigo">0</strong>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">Blocked Apps</span>
+            <strong id="monBlockedApps" class="m-val red">0</strong>
+          </div>
+        </div>
+
+        <!-- Quick Block / Limit Any App Bar -->
+        <div class="card quick-control-bar">
+          <input type="text" id="monManualAppInput" class="input" placeholder="Enter any app (e.g. OneDrive.exe, chrome.exe, Wow.exe) to block or limit..." />
+          <select id="monManualLimitSelect" class="input select-sm">
+            <option value="0">Unlimited Speed</option>
+            <option value="50">Limit: 50 KB/s</option>
+            <option value="250">Limit: 250 KB/s</option>
+            <option value="512">Limit: 512 KB/s</option>
+            <option value="1024">Limit: 1 MB/s</option>
+            <option value="5120">Limit: 5 MB/s</option>
+          </select>
+          <button id="btnMonApplyLimit" class="btn btn-secondary flutter-btn">Set Limit</button>
+          <button id="btnMonBlockApp" class="btn btn-danger flutter-btn">Block Internet</button>
+        </div>
+
+        <!-- Per-App Live Bandwidth List -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Live Per-App Bandwidth, Ping &amp; Controls</h3>
+            <input type="text" id="monAppFilter" class="input input-sm" placeholder="Filter apps..." />
+          </div>
+          <div id="perAppMonitorList" class="monitor-app-list">
+            <div class="empty-state">Connect to a server to see live per-app VPN bandwidth, speed limits, and real ping!</div>
+          </div>
+        </div>
+
+        <!-- Active Sockets & Logs Split -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>Active Connections</h3>
+            </div>
+            <div class="table-wrap">
+              <table class="conn-table">
+                <thead>
+                  <tr>
+                    <th>App</th>
+                    <th>Destination</th>
+                    <th>Route</th>
+                  </tr>
+                </thead>
+                <tbody id="activeConnsBody">
+                  <tr><td colspan="3" class="muted center">Disconnected</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Nepi DNS Core Logs</h3>
+            </div>
+            <div id="logsContainer" class="logs-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SERVERS & SUBSCRIPTIONS -->
+      <section id="view-servers" class="view">
+        <div class="view-header">
+          <div>
+            <h2>Servers &amp; Subscriptions</h2>
+            <p class="muted">Import V2Ray subscription URLs with data/expiry tracking, or paste individual VLESS, VMess, Trojan, SS, Hysteria2, and TUIC links.</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnImportJsonFile" class="btn btn-secondary flutter-btn">+ Import JSON File</button>
+            <button id="btnOpenImportModal" class="btn btn-secondary flutter-btn">+ Paste Links / JSON</button>
+            <button id="btnOpenSubModal" class="btn btn-primary flutter-btn">+ Add Subscription</button>
+          </div>
+        </div>
+
+        <div id="subsContainer" class="subs-grid"></div>
+
+        <div class="toolbar">
+          <input type="text" id="serverSearch" class="input" placeholder="Search servers by name, protocol, or host..." />
+          <button id="btnPingAll" class="btn btn-secondary flutter-btn">Test All Pings</button>
+        </div>
+
+        <div id="serversList" class="server-table"></div>
+      </section>
+
+      <!-- VIEW: PER-APP PROXY -->
+      <section id="view-apps" class="view">
+        <div class="view-header">
+          <div>
+            <h2>Per-App Proxy (Split Tunneling)</h2>
+            <p class="muted">Choose which apps route through Nepi DNS. Changes auto-reconnect automatically.</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnPickExe" class="btn btn-primary flutter-btn">+ Browse .exe File</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Routing Behavior</h3>
+          </div>
+          <div class="segmented" id="appsRoutingSegment">
+            <button class="seg-btn active" data-mode="global">Global — Proxy Everything</button>
+            <button class="seg-btn" data-mode="per-app-include">Only Selected Apps Use VPN</button>
+            <button class="seg-btn" data-mode="per-app-exclude">Bypass Selected Apps (Direct)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>Selected Applications</h3>
+              <button id="btnAddWowPreset" class="btn btn-ghost btn-sm flutter-btn">+ WoW / Firestorm Preset</button>
+            </div>
+            <div class="manual-exe-row">
+              <input type="text" id="manualExeInput" class="input" placeholder="Type exe name (e.g. Wow.exe)" />
+              <button id="btnAddManualExe" class="btn btn-secondary flutter-btn">Add</button>
+            </div>
+            <div id="selectedAppsList" class="app-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Currently Running Apps</h3>
+              <button id="btnScanApps" class="btn btn-secondary btn-sm flutter-btn">Refresh List</button>
+            </div>
+            <input type="text" id="runningAppSearch" class="input mb-10" placeholder="Filter running processes..." />
+            <div id="runningAppsList" class="app-list">
+              <div class="empty-state">Click <strong>Refresh List</strong> to scan running apps &amp; games.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section id="view-settings" class="view">
+        <div class="view-header">
+          <div>
+            <h2>Settings</h2>
+            <p class="muted">Pre-tuned for World of Warcraft &amp; Firestorm. Critical changes auto-reconnect cleanly.</p>
+          </div>
+          <button id="btnResetDefaults" class="btn btn-secondary flutter-btn">Reset Gaming Defaults</button>
+        </div>
+
+        <div class="card settings-grid">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Auto-Reconnect on Critical Changes</div>
+              <div class="setting-desc">Automatically reconnects and applies new rules when you edit settings, per-app proxy, or block an app.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setAutoReconnect" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">TUN Mode (Virtual VPN Adapter)</div>
+              <div class="setting-desc">Required for games (WoW, Firestorm), Per-App Proxy, and Per-App Blocking.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setTunMode" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Strict Route</div>
+              <div class="setting-desc">Prevents DNS/IP leaks on Windows when TUN Mode is enabled.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setStrictRoute" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Protocol Sniffing</div>
+              <div class="setting-desc">Detects domain names from TLS/HTTP traffic for accurate routing.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setSniff" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">TUN Stack</div>
+              <div class="setting-desc"><code>mixed</code> or <code>system</code> gives the lowest ping for gaming on Windows.</div>
+            </div>
+            <select id="setTunStack" class="input select-sm">
+              <option value="mixed">mixed (Recommended)</option>
+              <option value="system">system</option>
+              <option value="gvisor">gvisor</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Remote DNS (Proxied Traffic)</div>
+              <div class="setting-desc">Clean DNS without FakeIP so game servers resolve real IPs.</div>
+            </div>
+            <input type="text" id="setRemoteDns" class="input input-sm" value="1.1.1.1" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Direct DNS (Bypassed / Server Lookup)</div>
+              <div class="setting-desc">Used to resolve your V2Ray server hostname and bypassed apps.</div>
+            </div>
+            <input type="text" id="setDirectDns" class="input input-sm" value="223.5.5.5" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">TUN MTU</div>
+              <div class="setting-desc">1400 prevents packet fragmentation drops on gaming connections.</div>
+            </div>
+            <input type="number" id="setMtu" class="input input-sm" value="1400" min="1200" max="9000" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Local Mixed Proxy Port (HTTP + SOCKS5)</div>
+              <div class="setting-desc">Fallback local proxy listening on 127.0.0.1.</div>
+            </div>
+            <input type="number" id="setMixedPort" class="input input-sm" value="10808" min="1024" max="65535" />
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: Add Subscription -->
+  <div id="modalSub" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Add V2Ray Subscription</h3>
+      <p class="muted">Paste your custom V2Ray subscription URL. Automatically tracks data limits &amp; expiration dates.</p>
+      <label class="field-label">Name (Optional)</label>
+      <input type="text" id="subNameInput" class="input" placeholder="e.g. Nepi Gaming Sub" />
+      <label class="field-label">Subscription URL</label>
+      <input type="text" id="subUrlInput" class="input" placeholder="https://..." />
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal="modalSub">Cancel</button>
+        <button id="btnConfirmSub" class="btn btn-primary flutter-btn">Fetch &amp; Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Import Manual Links -->
+  <div id="modalImport" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Import V2Ray Config Links</h3>
+      <p class="muted">Paste one or more <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hy2://</code>, or <code>tuic://</code> links.</p>
+      <textarea id="importLinksInput" class="textarea" rows="7" placeholder="vless://...&#10;trojan://...&#10;hysteria2://..."></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal="modalImport">Cancel</button>
+        <button id="btnConfirmImport" class="btn btn-primary flutter-btn">Import Servers</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

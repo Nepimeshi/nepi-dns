@@ -1,0 +1,58 @@
+{
+  "name": "nepi-dns",
+  "productName": "Nepi DNS",
+  "version": "1.0.0",
+  "description": "Nepi DNS — Modern Gaming V2Ray Client with TUN Mode, Per-App Proxy, Live Network Monitor, Speed Limits & App Blocking",
+  "main": "src/main/index.js",
+  "author": "Nepi DNS",
+  "scripts": {
+    "start": "electron .",
+    "test:parser": "node src/core/test-core.js",
+    "build:win": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.nepidns.desktop",
+    "productName": "Nepi DNS",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/sing-box.exe",
+        "to": "bin/sing-box.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nepi DNS",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "Nepi DNS Setup ${version}.exe"
+    }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

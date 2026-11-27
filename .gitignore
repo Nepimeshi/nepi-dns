@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build & Installer Outputs (distributed via GitHub Releases)
+dist-app/
+dist-installer/
+Nepi DNS Setup.exe
+installer/payload.zip
+
+# Downloaded Core Binaries (fetched by scripts/build-all.ps1)
+bin/*.exe
+bin/*.zip
+bin/tmp/
+bin/xtmp/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
