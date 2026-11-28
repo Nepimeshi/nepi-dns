@@ -2,11 +2,9 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-6366f1?style=flat-square)
 ![Core](https://img.shields.io/badge/core-sing--box%20%2B%20Xray--core-10b981?style=flat-square)
-![License](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0%20(Non--Commercial)-f59e0b?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 **Nepi DNS** is a modern, free, open-source Windows V2Ray / Xray / sing-box desktop client engineered for **low-latency online gaming**, **per-app split tunneling**, **live per-app network monitoring**, **bandwidth limiting**, and **app-level internet blocking**.
-
-> **Non-Commercial Notice:** Nepi DNS is free for personal, non-commercial use. **Selling, reselling, or bundling this software into paid products is strictly prohibited.** See [LICENSE](LICENSE).
 
 ---
 
@@ -86,7 +84,7 @@ npm start
 
 ## Support & Donations
 
-Nepi DNS is 100% free and non-commercial. If you'd like to support ongoing development, you can donate via cryptocurrency:
+Nepi DNS is 100% free and open-source. If you'd like to support ongoing development, you can donate via cryptocurrency:
 
 | Cryptocurrency | Network | Receiving Address |
 | :--- | :--- | :--- |
@@ -101,4 +99,4 @@ Nepi DNS is 100% free and non-commercial. If you'd like to support ongoing devel
 ## Contributing & License
 
 * Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-* Licensed under **CC BY-NC-SA 4.0 (Non-Commercial)** — see [LICENSE](LICENSE). No commercial use or reselling is permitted.
+* This project is licensed under the [MIT License](LICENSE).
