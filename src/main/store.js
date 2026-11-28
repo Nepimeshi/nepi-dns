@@ -20,7 +20,8 @@ const DEFAULT_STATE = {
     mixedPort: 10808,
     clashApiPort: 19090,
     setSystemProxyWhenNoTun: true,
-    autoReconnect: true
+    autoReconnect: true,
+    connectionNotifications: true
   }
 };
 

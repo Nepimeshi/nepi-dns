@@ -2,9 +2,11 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-6366f1?style=flat-square)
 ![Core](https://img.shields.io/badge/core-sing--box%20%2B%20Xray--core-10b981?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0%20(Non--Commercial)-f59e0b?style=flat-square)
 
 **Nepi DNS** is a modern, free, open-source Windows V2Ray / Xray / sing-box desktop client engineered for **low-latency online gaming**, **per-app split tunneling**, **live per-app network monitoring**, **bandwidth limiting**, and **app-level internet blocking**.
+
+> **Non-Commercial Notice:** Nepi DNS is free for personal, non-commercial use. **Selling, reselling, or bundling this software into paid products is strictly prohibited.** See [LICENSE](LICENSE).
 
 ---
 
@@ -24,6 +26,12 @@
   * Real-time **per-app Download/Upload speed** and total VPN vs. Direct data usage, plus a live throughput waveform graph.
   * **Real Per-App Ping (`📡`):** Click to measure live latency to an app's active remote server.
   * **Per-App Speed Limits** (Windows QoS policies) and **Complete Internet Block** (`action: "reject"`).
+* **Traffic History & Analytics:**
+  * Persistent local download/upload history with **Daily (24h)**, **Weekly (7d)**, and **Monthly** views, time-period navigation, bandwidth charts, and per-application traffic breakdown.
+* **Native Desktop Connection Notifications:**
+  * Native OS notifications (Windows & Linux) for connect, disconnect, unexpected connection drop, and reconnect events—toggleable in Settings.
+* **Low-Memory Architecture:**
+  * Optimized Electron memory footprint (~140–160 MB total private RAM, −73% reduction vs. v1.0.1) with bounded 200-entry circular logs, batched IPC, view-aware rendering, and zero idle canvas/GPU overhead.
 * **Auto-Reconnect on Critical Changes:**
   * Changing TUN mode, routing rules, blocked apps, DNS, or switching servers while connected automatically applies changes and reconnects.
 * **Windows Setup Wizard (`Nepi DNS Setup.exe`):**
@@ -84,7 +92,7 @@ npm start
 
 ## Support & Donations
 
-Nepi DNS is 100% free and open-source. If you'd like to support ongoing development, you can donate via cryptocurrency:
+Nepi DNS is 100% free and non-commercial. If you'd like to support ongoing development, you can donate via cryptocurrency:
 
 | Cryptocurrency | Network | Receiving Address |
 | :--- | :--- | :--- |
@@ -99,4 +107,4 @@ Nepi DNS is 100% free and open-source. If you'd like to support ongoing developm
 ## Contributing & License
 
 * Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-* This project is licensed under the [MIT License](LICENSE).
+* Licensed under **CC BY-NC-SA 4.0 (Non-Commercial)** — see [LICENSE](LICENSE). No commercial use or reselling is permitted.

@@ -6,6 +6,15 @@ let serverSortMode = 'default';
 let appPings = {}; // exeName -> { ms, target }
 let runningAppsCache = [];
 let latestAppMonitors = [];
+let latestConnections = [];
+let activeView = 'dashboard';
+let historyPeriod = 'daily';
+let historyOffset = 0;
+
+// Bounded circular log buffer (never exceeds MAX_RENDER_LOGS in JS or DOM)
+const MAX_RENDER_LOGS = 200;
+const logBuffer = [];
+let logsDirty = false;
 
 // Live Speed Graph History (45 samples)
 const MAX_POINTS = 45;
@@ -14,19 +23,40 @@ const ulHistory = new Array(MAX_POINTS).fill(0);
 
 const $ = (id) => document.getElementById(id);
 
-// --- Fun Interactive Particle Flutter System ---
+document.addEventListener('visibilitychange', () => {
+  document.body.classList.toggle('app-hidden', document.hidden);
+  if (!document.hidden) {
+    if (activeView === 'dashboard') drawSpeedChart();
+    if (activeView === 'monitor') {
+      renderPerAppMonitor();
+      renderActiveConnections();
+      if (logsDirty) syncLogsDom();
+    }
+  }
+});
+
+// --- On-Demand Interactive Particle Flutter System (0 FPS & 0 Canvas RAM when idle) ---
 const fxCanvas = $('fxCanvas');
 const fxCtx = fxCanvas.getContext('2d');
 let particles = [];
+let fxRafId = null;
 
 function resizeFx() {
-  fxCanvas.width = window.innerWidth;
-  fxCanvas.height = window.innerHeight;
+  if (particles.length > 0) {
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+  }
 }
 window.addEventListener('resize', resizeFx);
-resizeFx();
+fxCanvas.width = 0;
+fxCanvas.height = 0;
 
 function spawnFlutter(x, y, colors = ['#6366f1', '#10b981', '#06b6d4', '#a5b4fc'], count = 22) {
+  if (document.hidden) return;
+  if (fxCanvas.width === 0 || fxCanvas.height === 0) {
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+  }
   for (let i = 0; i < count; i++) {
     const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
     const speed = 1.8 + Math.random() * 4.2;
@@ -42,33 +72,48 @@ function spawnFlutter(x, y, colors = ['#6366f1', '#10b981', '#06b6d4', '#a5b4fc'
       vrot: (Math.random() - 0.5) * 0.25
     });
   }
+  if (!fxRafId) {
+    fxRafId = requestAnimationFrame(tickFx);
+  }
 }
 
 function tickFx() {
-  if (particles.length > 0) {
-    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-    particles = particles.filter((p) => p.alpha > 0.03);
-    for (const p of particles) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.09;
-      p.vx *= 0.98;
-      p.alpha -= 0.022;
-      p.rot += p.vrot;
+  fxRafId = null;
+  if (particles.length === 0 || document.hidden) {
+    particles.length = 0;
+    fxCanvas.width = 0;
+    fxCanvas.height = 0;
+    return;
+  }
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  let writeIdx = 0;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.09;
+    p.vx *= 0.98;
+    p.alpha -= 0.024;
+    p.rot += p.vrot;
+    if (p.alpha > 0.03) {
       fxCtx.save();
-      fxCtx.globalAlpha = Math.max(0, p.alpha);
+      fxCtx.globalAlpha = p.alpha;
       fxCtx.translate(p.x, p.y);
       fxCtx.rotate(p.rot);
       fxCtx.fillStyle = p.color;
       fxCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
       fxCtx.restore();
+      particles[writeIdx++] = p;
     }
-  } else {
-    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
   }
-  requestAnimationFrame(tickFx);
+  particles.length = writeIdx;
+  if (particles.length > 0) {
+    fxRafId = requestAnimationFrame(tickFx);
+  } else {
+    fxCanvas.width = 0;
+    fxCanvas.height = 0;
+  }
 }
-requestAnimationFrame(tickFx);
 
 // --- Live Speed Sparkline Canvas ---
 function drawSpeedChart() {
@@ -141,13 +186,22 @@ function escapeHtml(str) {
 }
 
 function switchView(viewName) {
+  activeView = viewName;
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === viewName);
   });
   document.querySelectorAll('.view').forEach((v) => {
     v.classList.toggle('active', v.id === `view-${viewName}`);
   });
-  if (viewName === 'apps' && runningAppsCache.length === 0) {
+  if (viewName === 'dashboard') {
+    drawSpeedChart();
+  } else if (viewName === 'monitor') {
+    renderPerAppMonitor();
+    renderActiveConnections();
+    if (logsDirty) syncLogsDom();
+  } else if (viewName === 'history') {
+    loadTrafficHistory();
+  } else if (viewName === 'apps' && runningAppsCache.length === 0) {
     scanRunningApps();
   }
 }
@@ -606,6 +660,7 @@ function renderRunningApps() {
 function renderSettings() {
   if (!appState) return;
   const s = appState.settings;
+  $('setConnectionNotifications').checked = s.connectionNotifications !== false;
   $('setAutoReconnect').checked = s.autoReconnect !== false;
   $('setTunMode').checked = !!s.tunMode;
   $('setStrictRoute').checked = !!s.strictRoute;
@@ -617,13 +672,205 @@ function renderSettings() {
   $('setMixedPort').value = s.mixedPort || 10808;
 }
 
-function appendLog(entry) {
-  const box = $('logsContainer');
+function createLogElement(entry) {
   const div = document.createElement('div');
   div.className = `log-line log-${entry.level || 'info'}`;
-  div.innerHTML = `<span class="log-time">[${escapeHtml(entry.time)}]</span>${escapeHtml(entry.message)}`;
-  box.appendChild(div);
+  const timeSpan = document.createElement('span');
+  timeSpan.className = 'log-time';
+  timeSpan.textContent = `[${entry.time || ''}]`;
+  div.appendChild(timeSpan);
+  div.appendChild(document.createTextNode(entry.message || ''));
+  return div;
+}
+
+function syncLogsDom() {
+  const box = $('logsContainer');
+  if (!box) return;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < logBuffer.length; i++) {
+    frag.appendChild(createLogElement(logBuffer[i]));
+  }
+  box.textContent = '';
+  box.appendChild(frag);
   box.scrollTop = box.scrollHeight;
+  logsDirty = false;
+}
+
+function appendLogBatch(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+  for (let i = 0; i < entries.length; i++) {
+    logBuffer.push(entries[i]);
+  }
+  if (logBuffer.length > MAX_RENDER_LOGS) {
+    logBuffer.splice(0, logBuffer.length - MAX_RENDER_LOGS);
+  }
+  if (activeView !== 'monitor' || document.hidden) {
+    logsDirty = true;
+    return;
+  }
+  if (logsDirty) {
+    syncLogsDom();
+    return;
+  }
+  const box = $('logsContainer');
+  const frag = document.createDocumentFragment();
+  const sliceStart = Math.max(0, entries.length - MAX_RENDER_LOGS);
+  for (let i = sliceStart; i < entries.length; i++) {
+    frag.appendChild(createLogElement(entries[i]));
+  }
+  box.appendChild(frag);
+  while (box.childElementCount > MAX_RENDER_LOGS) {
+    box.firstElementChild.remove();
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+function appendLog(entry) {
+  appendLogBatch([entry]);
+}
+
+function drawHistoryChart(series) {
+  const canvas = $('historyChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!series || series.length === 0) return;
+
+  const padLeft = 58;
+  const padRight = 14;
+  const padTop = 14;
+  const padBottom = 30;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+
+  const maxVal = Math.max(1024, ...series.map((s) => Math.max(s.dl || 0, s.ul || 0)));
+
+  // Horizontal grid lines + Y-axis labels
+  ctx.strokeStyle = 'rgba(139, 154, 184, 0.14)';
+  ctx.fillStyle = '#8b9ab8';
+  ctx.font = '11px Segoe UI, sans-serif';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) {
+    const frac = i / 3;
+    const y = padTop + plotH - frac * plotH;
+    ctx.beginPath();
+    ctx.moveTo(padLeft, y);
+    ctx.lineTo(w - padRight, y);
+    ctx.stroke();
+    ctx.fillText(formatBytes(maxVal * frac), padLeft - 8, y + 4);
+  }
+
+  const slotW = plotW / series.length;
+  const barW = Math.max(2, Math.min(14, (slotW - 4) / 2));
+  const labelEvery = series.length > 20 ? 3 : series.length > 10 ? 2 : 1;
+
+  ctx.textAlign = 'center';
+  series.forEach((pt, i) => {
+    const cx = padLeft + i * slotW + slotW / 2;
+    const dlH = ((pt.dl || 0) / maxVal) * plotH;
+    const ulH = ((pt.ul || 0) / maxVal) * plotH;
+
+    if (dlH > 0.5) {
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(cx - barW - 1, padTop + plotH - dlH, barW, dlH);
+    }
+    if (ulH > 0.5) {
+      ctx.fillStyle = '#818cf8';
+      ctx.fillRect(cx + 1, padTop + plotH - ulH, barW, ulH);
+    }
+
+    if (i % labelEvery === 0 || i === series.length - 1) {
+      ctx.fillStyle = '#8b9ab8';
+      ctx.fillText(pt.label, cx, h - 10);
+    }
+  });
+}
+
+async function loadTrafficHistory() {
+  if (!window.nepi || typeof window.nepi.getTrafficHistory !== 'function') return;
+  try {
+    const data = await window.nepi.getTrafficHistory(historyPeriod, historyOffset);
+    $('histRangeLabel').textContent = data.rangeLabel;
+    $('btnHistNext').disabled = historyOffset >= 0;
+
+    $('histPeriodDl').textContent = formatBytes(data.periodDl);
+    $('histPeriodUl').textContent = formatBytes(data.periodUl);
+    $('histDailySummary').textContent = `Today: ${formatBytes(data.summaries.daily.dl + data.summaries.daily.ul)}`;
+    $('histWeeklySummary').textContent = `7d: ${formatBytes(data.summaries.weekly.dl + data.summaries.weekly.ul)}`;
+    $('histMonthTotal').textContent = formatBytes(data.summaries.monthly.dl + data.summaries.monthly.ul);
+    $('histMonthSplit').innerHTML = `&#8595; ${formatBytes(data.summaries.monthly.dl)} &bull; &#8593; ${formatBytes(data.summaries.monthly.ul)}`;
+    $('histAllTime').textContent = formatBytes(data.allTimeDl + data.allTimeUl);
+    $('histAllTimeSplit').innerHTML = `&#8595; ${formatBytes(data.allTimeDl)} &bull; &#8593; ${formatBytes(data.allTimeUl)}`;
+
+    document.querySelectorAll('#historyPeriodSegment .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.period === historyPeriod);
+    });
+
+    drawHistoryChart(data.series);
+
+    const appsEl = $('histAppsList');
+    const apps = data.apps || [];
+    $('histAppCount').textContent = `${apps.length} app${apps.length === 1 ? '' : 's'}`;
+
+    if (apps.length === 0) {
+      appsEl.innerHTML = '<div class="empty-state">No recorded traffic for this time period yet.</div>';
+    } else {
+      const maxTotal = Math.max(1, apps[0].total);
+      appsEl.innerHTML = apps
+        .map((a) => {
+          const pct = Math.max(2, Math.round((a.total / maxTotal) * 100));
+          return `
+            <div class="mon-app-row">
+              <div class="mon-app-left">
+                <div class="mon-app-top">
+                  <span class="mon-app-name">${escapeHtml(a.name)}</span>
+                  <span class="badge">${formatBytes(a.total)}</span>
+                </div>
+                <div class="mon-app-meta">
+                  <span class="emerald">&#8595; ${formatBytes(a.dl)}</span>
+                  <span class="indigo">&#8593; ${formatBytes(a.ul)}</span>
+                </div>
+                <div class="mon-speed-bar">
+                  <div class="mon-speed-fill" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  } catch (err) {
+    toast(err.message || 'Failed to load traffic history', 'error');
+  }
+}
+
+function renderActiveConnections() {
+  const tbody = $('activeConnsBody');
+  if (!tbody) return;
+  if (vpnStatus.status !== 'connected') {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted center">Disconnected</td></tr>';
+    return;
+  }
+  if (!latestConnections || latestConnections.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted center">No active connections yet...</td></tr>';
+    return;
+  }
+  tbody.innerHTML = latestConnections
+    .map((c) => {
+      const route = (c.chains || []).join(' → ') || 'direct';
+      const isProxy = route.toLowerCase().includes('proxy');
+      return `
+        <tr>
+          <td><strong>${escapeHtml(c.process)}</strong></td>
+          <td>${escapeHtml(c.host)}:${escapeHtml(c.port)}</td>
+          <td><span class="badge ${isProxy ? 'badge-vpn' : 'badge-direct'}">${escapeHtml(route)}</span></td>
+        </tr>
+      `;
+    })
+    .join('');
 }
 
 async function scanRunningApps() {
@@ -982,12 +1229,38 @@ function bindEvents() {
 
   $('btnClearLogs').onclick = async () => {
     await window.nepi.clearLogs();
-    $('logsContainer').innerHTML = '';
+    logBuffer.length = 0;
+    logsDirty = false;
+    $('logsContainer').textContent = '';
+  };
+
+  // Traffic History controls
+  document.querySelectorAll('#historyPeriodSegment .seg-btn').forEach((b) => {
+    b.onclick = () => {
+      historyPeriod = b.dataset.period;
+      historyOffset = 0;
+      loadTrafficHistory();
+    };
+  });
+  $('btnHistPrev').onclick = () => {
+    historyOffset -= 1;
+    loadTrafficHistory();
+  };
+  $('btnHistNext').onclick = () => {
+    if (historyOffset < 0) {
+      historyOffset += 1;
+      loadTrafficHistory();
+    }
+  };
+  $('btnHistToday').onclick = () => {
+    historyOffset = 0;
+    loadTrafficHistory();
   };
 
   // Settings
   const saveSettingFromUI = async () => {
     appState.settings = await window.nepi.updateSettings({
+      connectionNotifications: $('setConnectionNotifications').checked,
       autoReconnect: $('setAutoReconnect').checked,
       tunMode: $('setTunMode').checked,
       strictRoute: $('setStrictRoute').checked,
@@ -1002,7 +1275,7 @@ function bindEvents() {
     toast('Settings saved', 'success');
   };
 
-  ['setAutoReconnect', 'setTunMode', 'setStrictRoute', 'setSniff', 'setTunStack', 'setRemoteDns', 'setDirectDns', 'setMtu', 'setMixedPort'].forEach(
+  ['setConnectionNotifications', 'setAutoReconnect', 'setTunMode', 'setStrictRoute', 'setSniff', 'setTunStack', 'setRemoteDns', 'setDirectDns', 'setMtu', 'setMixedPort'].forEach(
     (id) => {
       $(id).onchange = saveSettingFromUI;
     }
@@ -1061,43 +1334,44 @@ window.nepi.onAutoReconnect((ev) => {
 });
 
 window.nepi.onLog((entry) => appendLog(entry));
+window.nepi.onLogsBatch((batch) => appendLogBatch(batch));
+
+window.nepi.onSubsUpdated(({ state, updatedCount }) => {
+  if (state) {
+    appState = state;
+    renderAll();
+  }
+  if (updatedCount > 0) {
+    toast(`Synced ${updatedCount} subscription(s) — data & expiry updated`, 'success');
+  }
+});
 
 window.nepi.onStats((stats) => {
-  $('statDlSpeed').textContent = `${formatBytes(stats.dlSpeed)}/s`;
-  $('statUlSpeed').textContent = `${formatBytes(stats.ulSpeed)}/s`;
-  $('statDlTotal').textContent = `Total: ${formatBytes(stats.dlTotal)}`;
-  $('statUlTotal').textContent = `Total: ${formatBytes(stats.ulTotal)}`;
-  $('statConnCount').textContent = (stats.appMonitors || []).filter((a) => a.activeConns > 0).length;
-
-  $('monTotalSpeed').textContent = `${formatBytes(stats.dlSpeed + stats.ulSpeed)}/s`;
-  $('monTotalData').textContent = formatBytes(stats.dlTotal + stats.ulTotal);
-
   dlHistory.push(stats.dlSpeed);
   dlHistory.shift();
   ulHistory.push(stats.ulSpeed);
   ulHistory.shift();
-  drawSpeedChart();
 
   latestAppMonitors = stats.appMonitors || [];
-  renderPerAppMonitor();
+  latestConnections = stats.connections || [];
 
-  const tbody = $('activeConnsBody');
-  if (!stats.connections || stats.connections.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="3" class="muted center">No active connections yet...</td></tr>';
-  } else {
-    tbody.innerHTML = stats.connections
-      .map((c) => {
-        const route = (c.chains || []).join(' → ') || 'direct';
-        const isProxy = route.toLowerCase().includes('proxy');
-        return `
-          <tr>
-            <td><strong>${escapeHtml(c.process)}</strong></td>
-            <td>${escapeHtml(c.host)}:${escapeHtml(c.port)}</td>
-            <td><span class="badge ${isProxy ? 'badge-vpn' : 'badge-direct'}">${escapeHtml(route)}</span></td>
-          </tr>
-        `;
-      })
-      .join('');
+  const activeAppCount = latestAppMonitors.filter((a) => a.activeConns > 0).length;
+  $('navMonitorCount').textContent = activeAppCount;
+
+  if (document.hidden) return;
+
+  if (activeView === 'dashboard') {
+    $('statDlSpeed').textContent = `${formatBytes(stats.dlSpeed)}/s`;
+    $('statUlSpeed').textContent = `${formatBytes(stats.ulSpeed)}/s`;
+    $('statDlTotal').textContent = `Total: ${formatBytes(stats.dlTotal)}`;
+    $('statUlTotal').textContent = `Total: ${formatBytes(stats.ulTotal)}`;
+    $('statConnCount').textContent = activeAppCount;
+    drawSpeedChart();
+  } else if (activeView === 'monitor') {
+    $('monTotalSpeed').textContent = `${formatBytes(stats.dlSpeed + stats.ulSpeed)}/s`;
+    $('monTotalData').textContent = formatBytes(stats.dlTotal + stats.ulTotal);
+    renderPerAppMonitor();
+    renderActiveConnections();
   }
 });
 
@@ -1107,7 +1381,9 @@ async function init() {
   isAdmin = data.isAdmin;
   appState = data.state;
   vpnStatus = data.vpnStatus;
-  (data.logs || []).forEach(appendLog);
+  if (data.logs && data.logs.length > 0) {
+    appendLogBatch(data.logs);
+  }
   renderAll();
 }
 

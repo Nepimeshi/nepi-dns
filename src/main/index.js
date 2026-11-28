@@ -4,12 +4,43 @@ const { execFile } = require('child_process');
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const { Store } = require('./store');
 const { SingBoxManager } = require('./singboxManager');
+const { TrafficStore } = require('./trafficStore');
+const { ConnectionNotifier } = require('./notifier');
+const { collectMainDiagnostics } = require('./diagnostics');
 const { parseSubscriptionContent, parseUserInfoHeader } = require('../core/parser');
 
 const APP_ROOT = path.resolve(__dirname, '..', '..');
+// Eliminate 400+ MB Chromium Direct3D/ANGLE GPU process overhead for a lightweight desktop utility
+app.disableHardwareAcceleration();
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.nepidns.desktop');
+}
+
 let mainWindow = null;
 let store = null;
 let manager = null;
+let trafficStore = null;
+let notifier = null;
+
+function slimStateForRenderer(state) {
+  if (!state) return state;
+  return {
+    ...state,
+    nodes: (state.nodes || []).map((n) => ({
+      id: n.id,
+      subId: n.subId,
+      name: n.name,
+      protocol: n.protocol,
+      host: n.host,
+      port: n.port,
+      transport: n.transport,
+      security: n.security,
+      gamingScore: n.gamingScore,
+      gamingLabel: n.gamingLabel,
+      gamingNote: n.gamingNote
+    }))
+  };
+}
 
 function getSingBoxBinPath() {
   if (app.isPackaged) {
@@ -44,6 +75,13 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(APP_ROOT, 'src', 'renderer', 'index.html'));
+  mainWindow.webContents.once('did-finish-load', () => {
+    refreshAllSubscriptionsOnStartup();
+  });
+  mainWindow.on('minimize', () => manager && manager.setWindowVisible(false));
+  mainWindow.on('hide', () => manager && manager.setWindowVisible(false));
+  mainWindow.on('restore', () => manager && manager.setWindowVisible(true));
+  mainWindow.on('show', () => manager && manager.setWindowVisible(true));
 }
 
 async function fetchSubscriptionUrl(url) {
@@ -51,7 +89,8 @@ async function fetchSubscriptionUrl(url) {
     headers: {
       'User-Agent': 'v2rayN/6.50 HiddifyNext/2.0 NepiDNS/1.0'
     },
-    redirect: 'follow'
+    redirect: 'follow',
+    signal: AbortSignal.timeout(10000)
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
@@ -72,6 +111,61 @@ async function fetchSubscriptionUrl(url) {
   return { text, userInfo, suggestedName };
 }
 
+async function refreshSingleSubRecord(sub) {
+  const state = store.getState();
+  const prevSelected = state.nodes.find((n) => n.id === state.selectedNodeId);
+  const { text, userInfo } = await fetchSubscriptionUrl(sub.url);
+  const parsedNodes = parseSubscriptionContent(text, sub.id);
+  if (parsedNodes.length === 0) {
+    throw new Error('Refreshed subscription returned 0 valid nodes.');
+  }
+
+  state.nodes = state.nodes.filter((n) => n.subId !== sub.id);
+  state.nodes.push(...parsedNodes);
+  sub.nodeCount = parsedNodes.length;
+  sub.userInfo = userInfo || sub.userInfo;
+  sub.updatedAt = Date.now();
+
+  if (prevSelected && prevSelected.subId === sub.id) {
+    const keep =
+      parsedNodes.find((n) => n.id === prevSelected.id) ||
+      parsedNodes.find((n) => n.name === prevSelected.name && n.host === prevSelected.host);
+    if (keep) state.selectedNodeId = keep.id;
+  }
+  if (!state.nodes.find((n) => n.id === state.selectedNodeId)) {
+    state.selectedNodeId = state.nodes[0]?.id || null;
+  }
+  return sub;
+}
+
+async function refreshAllSubscriptionsOnStartup() {
+  const state = store.getState();
+  if (!state.subscriptions || state.subscriptions.length === 0) return { updatedCount: 0, failedCount: 0, state };
+
+  let updatedCount = 0;
+  let failedCount = 0;
+
+  await Promise.allSettled(
+    state.subscriptions.map(async (sub) => {
+      try {
+        await refreshSingleSubRecord(sub);
+        updatedCount++;
+      } catch {
+        failedCount++;
+      }
+    })
+  );
+
+  if (updatedCount > 0) {
+    store.save();
+  }
+  const latestState = slimStateForRenderer(store.getState());
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('subs:updated', { state: latestState, updatedCount, failedCount });
+  }
+  return { updatedCount, failedCount, state: latestState };
+}
+
 async function autoReconnectIfNeeded(reason) {
   const state = store.getState();
   if (!state.settings.autoReconnect) return false;
@@ -86,7 +180,8 @@ async function autoReconnectIfNeeded(reason) {
       state.settings,
       state.selectedApps,
       state.blockedApps,
-      state.appSpeedLimits
+      state.appSpeedLimits,
+      { isAutoApply: true }
     );
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('vpn:auto-reconnect', { reason, stage: 'done' });
@@ -113,7 +208,7 @@ function registerIPC() {
     const isAdmin = await manager.checkIsAdmin();
     return {
       isAdmin,
-      state: store.getState(),
+      state: slimStateForRenderer(store.getState()),
       vpnStatus: manager.getStatusPayload(),
       logs: manager.getLogs()
     };
@@ -169,7 +264,8 @@ function registerIPC() {
   });
 
   ipcMain.handle('vpn:disconnect', async () => {
-    await manager.disconnect();
+    await manager.disconnect(true, true);
+    if (trafficStore) trafficStore.flush();
     return manager.getStatusPayload();
   });
 
@@ -208,23 +304,13 @@ function registerIPC() {
     const state = store.getState();
     const sub = state.subscriptions.find((s) => s.id === subId);
     if (!sub) throw new Error('Subscription not found');
-
-    const { text, userInfo } = await fetchSubscriptionUrl(sub.url);
-    const parsedNodes = parseSubscriptionContent(text, subId);
-    if (parsedNodes.length === 0) {
-      throw new Error('Refreshed subscription returned 0 valid nodes.');
-    }
-
-    state.nodes = state.nodes.filter((n) => n.subId !== subId);
-    state.nodes.push(...parsedNodes);
-    sub.nodeCount = parsedNodes.length;
-    sub.userInfo = userInfo || sub.userInfo;
-    sub.updatedAt = Date.now();
-    if (!state.nodes.find((n) => n.id === state.selectedNodeId)) {
-      state.selectedNodeId = state.nodes[0]?.id || null;
-    }
+    await refreshSingleSubRecord(sub);
     store.save();
-    return { sub, state };
+    return { sub, state: store.getState() };
+  });
+
+  ipcMain.handle('sub:refresh-all', async () => {
+    return await refreshAllSubscriptionsOnStartup();
   });
 
   ipcMain.handle('sub:delete', async (_, subId) => {
@@ -398,16 +484,41 @@ function registerIPC() {
     manager.clearLogs();
     return true;
   });
+
+  ipcMain.handle('app:memory-diagnostics', async () => {
+    return await collectMainDiagnostics();
+  });
+
+  ipcMain.handle('traffic:query', (_, { period, offset } = {}) => {
+    return trafficStore.query(period || 'daily', offset || 0);
+  });
 }
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
+  const iconPath = path.join(APP_ROOT, 'assets', 'icon.png');
   store = new Store(userDataDir);
+  trafficStore = new TrafficStore(userDataDir);
+  notifier = new ConnectionNotifier(iconPath, () => store.getState().settings.connectionNotifications !== false);
   manager = new SingBoxManager(getSingBoxBinPath(), getXrayBinPath(), userDataDir);
 
   manager.on('status', (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('vpn:status', payload);
+    }
+  });
+  manager.on('traffic-delta', ({ dDl, dUl, perAppDeltas }) => {
+    trafficStore.recordDelta(dDl, dUl, perAppDeltas);
+  });
+  manager.on('connection-event', (ev) => {
+    if (!notifier || !ev) return;
+    if (ev.type === 'connected') notifier.onConnected(ev.serverName, { isAutoApply: !!ev.isAutoApply });
+    else if (ev.type === 'disconnected') notifier.onIntentionalDisconnect();
+    else if (ev.type === 'dropped') notifier.onUnexpectedDrop(ev.serverName);
+  });
+  manager.on('logs-batch', (batch) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('vpn:logs-batch', batch);
     }
   });
   manager.on('log', (entry) => {
@@ -426,9 +537,11 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', async (e) => {
+  if (trafficStore) trafficStore.flush();
   if (manager && (manager.proc || manager.systemProxyEnabled)) {
     e.preventDefault();
-    await manager.disconnect(true);
+    await manager.disconnect(true, false);
+    if (trafficStore) trafficStore.flush();
     app.exit(0);
   }
 });

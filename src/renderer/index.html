@@ -69,6 +69,10 @@
           <span>Network Monitor</span>
           <span id="navMonitorCount" class="nav-pill">0</span>
         </button>
+        <button class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="0.5"/><rect x="12" y="6" width="3" height="11" rx="0.5"/><rect x="17" y="13" width="3" height="4" rx="0.5"/></svg>
+          <span>Traffic History</span>
+        </button>
         <button class="nav-item" data-view="servers">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/></svg>
           <span>Servers &amp; Subs</span>
@@ -301,6 +305,76 @@
         </div>
       </section>
 
+      <!-- VIEW: TRAFFIC HISTORY -->
+      <section id="view-history" class="view">
+        <div class="view-header">
+          <div>
+            <h2>Traffic History &amp; Analytics</h2>
+            <p class="muted">Persistent upload &amp; download usage across days, weeks, months, and individual apps.</p>
+          </div>
+          <div class="header-actions">
+            <div class="history-nav">
+              <button id="btnHistPrev" class="btn btn-secondary btn-sm flutter-btn" title="Previous period">&larr;</button>
+              <span id="histRangeLabel" class="history-range-label">Today</span>
+              <button id="btnHistNext" class="btn btn-secondary btn-sm flutter-btn" title="Next period" disabled>&rarr;</button>
+              <button id="btnHistToday" class="btn btn-ghost btn-sm">Current</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="segmented" id="historyPeriodSegment">
+          <button class="seg-btn active" data-period="daily">Daily (24h)</button>
+          <button class="seg-btn" data-period="weekly">Weekly (7d)</button>
+          <button class="seg-btn" data-period="monthly">Monthly</button>
+        </div>
+
+        <div class="monitor-strip">
+          <div class="m-stat">
+            <span class="m-label">&#8595; Period Download</span>
+            <strong id="histPeriodDl" class="m-val emerald">0 B</strong>
+            <span id="histDailySummary" class="stat-sub">Today: 0 B</span>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">&#8593; Period Upload</span>
+            <strong id="histPeriodUl" class="m-val indigo">0 B</strong>
+            <span id="histWeeklySummary" class="stat-sub">7d: 0 B</span>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">This Month</span>
+            <strong id="histMonthTotal" class="m-val">0 B</strong>
+            <span id="histMonthSplit" class="stat-sub">&#8595; 0 B &bull; &#8593; 0 B</span>
+          </div>
+          <div class="m-stat">
+            <span class="m-label">All-Time Total</span>
+            <strong id="histAllTime" class="m-val">0 B</strong>
+            <span id="histAllTimeSplit" class="stat-sub">&#8595; 0 B &bull; &#8593; 0 B</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Bandwidth Usage Over Time</h3>
+            <div class="history-legend">
+              <span><i class="legend-dot dl"></i>Download</span>
+              <span><i class="legend-dot ul"></i>Upload</span>
+            </div>
+          </div>
+          <div class="history-chart-wrap">
+            <canvas id="historyChart" width="840" height="200"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Per-Application Traffic Breakdown</h3>
+            <span id="histAppCount" class="badge">0 apps</span>
+          </div>
+          <div id="histAppsList" class="monitor-app-list">
+            <div class="empty-state">No recorded traffic for this time period yet.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- VIEW: SERVERS & SUBSCRIPTIONS -->
       <section id="view-servers" class="view">
         <div class="view-header">
@@ -391,6 +465,17 @@
         </div>
 
         <div class="card settings-grid">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Connection Notifications</div>
+              <div class="setting-desc">Show native desktop notifications on connect, disconnect, unexpected connection drop, and reconnect.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setConnectionNotifications" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
           <div class="setting-row">
             <div>
               <div class="setting-title">Auto-Reconnect on Critical Changes</div>

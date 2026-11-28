@@ -209,7 +209,7 @@ function buildSingBoxConfig(node, settings = {}) {
 
   return {
     log: {
-      level: 'info',
+      level: 'warn',
       timestamp: true
     },
     dns,

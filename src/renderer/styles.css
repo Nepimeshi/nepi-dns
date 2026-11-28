@@ -34,30 +34,20 @@ body {
   position: relative;
 }
 
-/* Ambient Animated Background Orbs */
+/* Ambient Background Glow (Zero-overhead pure radial-gradient, no GPU filter: blur) */
 .ambient-bg {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  background:
+    radial-gradient(460px circle at 6% 6%, rgba(99, 102, 241, 0.2), transparent 70%),
+    radial-gradient(420px circle at 94% 94%, rgba(16, 185, 129, 0.18), transparent 70%),
+    radial-gradient(320px circle at 52% 48%, rgba(6, 182, 212, 0.1), transparent 70%);
 }
-.ambient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.2;
-  animation: floatOrb 18s ease-in-out infinite alternate;
-}
-.orb-1 { width: 420px; height: 420px; background: #6366f1; top: -120px; left: -80px; }
-.orb-2 { width: 380px; height: 380px; background: #10b981; bottom: -140px; right: -80px; animation-delay: -6s; }
-.orb-3 { width: 280px; height: 280px; background: #06b6d4; top: 45%; left: 45%; opacity: 0.12; animation-delay: -11s; }
-
-@keyframes floatOrb {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(35px, -25px) scale(1.08); }
-  100% { transform: translate(-25px, 30px) scale(0.95); }
-}
+.ambient-orb { display: none; }
+body.app-hidden * { animation-play-state: paused !important; }
 
 .fx-canvas {
   position: fixed;
@@ -94,8 +84,7 @@ code {
   position: relative;
   z-index: 10;
   height: 46px;
-  background: rgba(9, 12, 20, 0.92);
-  backdrop-filter: blur(12px);
+  background: rgba(9, 12, 20, 0.96);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -223,8 +212,7 @@ code {
 
 .sidebar {
   width: 232px;
-  background: var(--bg-elev);
-  backdrop-filter: blur(16px);
+  background: rgba(14, 19, 32, 0.95);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -346,8 +334,7 @@ code {
 
 /* Cards */
 .card {
-  background: var(--bg-card);
-  backdrop-filter: blur(12px);
+  background: rgba(19, 25, 40, 0.92);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 17px;
@@ -754,7 +741,7 @@ input:checked + .slider::after { transform: translateX(18px); }
 
 /* Modals */
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(4, 6, 12, 0.78); backdrop-filter: blur(6px);
+  position: fixed; inset: 0; background: rgba(4, 6, 12, 0.82);
   display: flex; align-items: center; justify-content: center; z-index: 150;
 }
 .modal {
@@ -772,6 +759,24 @@ input:checked + .slider::after { transform: translateX(18px); }
 }
 .donate-coin { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
 .donate-addr { font-family: Consolas, monospace; font-size: 11.5px; color: #a5b4fc; word-break: break-all; user-select: text; }
+
+/* Traffic History */
+.history-nav { display: flex; align-items: center; gap: 8px; }
+.history-range-label {
+  font-size: 13px; font-weight: 700; color: var(--text);
+  min-width: 150px; text-align: center;
+  padding: 5px 10px; border-radius: 8px;
+  background: rgba(9, 12, 20, 0.75); border: 1px solid var(--border);
+}
+.history-legend { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.legend-dot.dl { background: #10b981; }
+.legend-dot.ul { background: #818cf8; }
+.history-chart-wrap {
+  background: rgba(9, 12, 20, 0.7); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; width: 100%;
+}
+#historyChart { display: block; width: 100%; height: 200px; }
 .field-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 4px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
@@ -780,7 +785,7 @@ input:checked + .slider::after { transform: translateX(18px); }
 /* Toasts */
 .toast-container { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 250; }
 .toast {
-  background: rgba(22, 29, 46, 0.96); backdrop-filter: blur(10px); border: 1px solid var(--border);
+  background: rgba(22, 29, 46, 0.98); border: 1px solid var(--border);
   border-left: 4px solid var(--accent); padding: 10px 15px; border-radius: 10px; font-size: 12.5px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); max-width: 360px; animation: fadeSlideIn 0.25s var(--spring);
 }

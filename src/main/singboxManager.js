@@ -18,14 +18,32 @@ class SingBoxManager extends EventEmitter {
     this.activeNode = null;
     this.activeSettings = null;
     this.logs = [];
+    this.maxLogs = 200;
+    this.pendingLogs = [];
+    this.logFlushTimer = null;
     this.statsTimer = null;
+    this.statsPollMs = 1000;
+    this.isPollingStats = false;
+    this.windowVisible = true;
+    this.intentionalDisconnect = false;
     this.lastTraffic = { upload: 0, download: 0, time: Date.now() };
     this.systemProxyEnabled = false;
 
-    // Per-app live bandwidth tracking
+    // Per-app live bandwidth tracking (bounded to prevent unbounded growth)
     this.connPrevBytes = new Map(); // connId -> { dl, ul }
-    this.appSessionTotals = new Map(); // exeName -> { totalDl, totalUl, vpnBytes, directBytes, lastTargets }
+    this.appSessionTotals = new Map(); // exeName -> { totalDl, totalUl, vpnBytes, directBytes, lastSeen }
     this.latestAppTargets = new Map(); // exeName -> [{ host, port }]
+    this.maxTrackedApps = 100;
+  }
+
+  setWindowVisible(visible) {
+    const next = !!visible;
+    if (this.windowVisible === next) return;
+    this.windowVisible = next;
+    // Dynamically throttle polling when minimized/hidden, restore 1s when visible
+    if (this.status === 'connected' && this.activeSettings) {
+      this.startStatsPolling(this.activeSettings.clashApiPort || 19090);
+    }
   }
 
   pushLog(level, message) {
@@ -37,8 +55,23 @@ class SingBoxManager extends EventEmitter {
       message: clean
     };
     this.logs.push(entry);
-    if (this.logs.length > 350) this.logs.shift();
-    this.emit('log', entry);
+    if (this.logs.length > this.maxLogs) {
+      this.logs.splice(0, this.logs.length - this.maxLogs);
+    }
+    this.pendingLogs.push(entry);
+    if (this.pendingLogs.length > this.maxLogs) {
+      this.pendingLogs.splice(0, this.pendingLogs.length - this.maxLogs);
+    }
+    if (!this.logFlushTimer) {
+      this.logFlushTimer = setTimeout(() => {
+        this.logFlushTimer = null;
+        if (this.pendingLogs.length > 0) {
+          const batch = this.pendingLogs;
+          this.pendingLogs = [];
+          this.emit('logs-batch', batch);
+        }
+      }, 250);
+    }
   }
 
   getLogs() {
@@ -47,6 +80,7 @@ class SingBoxManager extends EventEmitter {
 
   clearLogs() {
     this.logs = [];
+    this.pendingLogs = [];
   }
 
   checkIsAdmin() {
@@ -113,9 +147,9 @@ class SingBoxManager extends EventEmitter {
     });
   }
 
-  async connect(node, settings, selectedApps, blockedApps = [], appSpeedLimits = {}) {
+  async connect(node, settings, selectedApps, blockedApps = [], appSpeedLimits = {}, { isAutoApply = false } = {}) {
     if (this.proc) {
-      await this.disconnect(false);
+      await this.disconnect(false, false);
     }
 
     if (!fs.existsSync(this.binPath)) {
@@ -127,6 +161,7 @@ class SingBoxManager extends EventEmitter {
       throw new Error('ADMIN_REQUIRED');
     }
 
+    this.intentionalDisconnect = false;
     this.status = 'connecting';
     this.activeNode = node;
     this.activeSettings = settings;
@@ -204,6 +239,7 @@ class SingBoxManager extends EventEmitter {
             }
             this.startStatsPolling(settings.clashApiPort || 19090);
             this.emit('status', this.getStatusPayload());
+            this.emit('connection-event', { type: 'connected', serverName: node.name, isAutoApply });
             resolve(this.getStatusPayload());
           }
         }
@@ -224,7 +260,13 @@ class SingBoxManager extends EventEmitter {
       proc.on('exit', (code) => {
         this.pushLog('warn', `sing-box exited (code ${code})`);
         const wasConnecting = this.status === 'connecting';
+        const wasConnected = this.status === 'connected';
+        const droppedServer = this.activeNode?.name || 'server';
+        const wasIntentional = this.intentionalDisconnect;
         this.cleanupProcessState();
+        if (wasConnected && !wasIntentional) {
+          this.emit('connection-event', { type: 'dropped', serverName: droppedServer });
+        }
         if (!settled && wasConnecting) {
           settled = true;
           reject(new Error(`sing-box exited early (code ${code}). Check Live Monitor logs.`));
@@ -240,6 +282,7 @@ class SingBoxManager extends EventEmitter {
           }
           this.startStatsPolling(settings.clashApiPort || 19090);
           this.emit('status', this.getStatusPayload());
+          this.emit('connection-event', { type: 'connected', serverName: node.name, isAutoApply });
           resolve(this.getStatusPayload());
         }
       }, 2400);
@@ -262,7 +305,9 @@ class SingBoxManager extends EventEmitter {
     this.emit('status', this.getStatusPayload());
   }
 
-  async disconnect(clearQos = true) {
+  async disconnect(clearQos = true, notifyUser = true) {
+    const wasConnected = this.status === 'connected';
+    this.intentionalDisconnect = true;
     this.stopStatsPolling();
     if (this.systemProxyEnabled) {
       await this.setWindowsSystemProxy(false);
@@ -279,35 +324,40 @@ class SingBoxManager extends EventEmitter {
     if (!this.proc) {
       this.status = 'disconnected';
       this.emit('status', this.getStatusPayload());
+      if (wasConnected && notifyUser) {
+        this.emit('connection-event', { type: 'disconnected' });
+      }
       return;
     }
 
     const proc = this.proc;
     this.proc = null;
     return new Promise((resolve) => {
+      const finish = () => {
+        this.status = 'disconnected';
+        this.emit('status', this.getStatusPayload());
+        if (wasConnected && notifyUser) {
+          this.emit('connection-event', { type: 'disconnected' });
+        }
+        resolve();
+      };
       const timer = setTimeout(() => {
         try {
           proc.kill('SIGKILL');
         } catch {}
-        this.status = 'disconnected';
-        this.emit('status', this.getStatusPayload());
-        resolve();
+        finish();
       }, 1400);
 
       proc.once('exit', () => {
         clearTimeout(timer);
-        this.status = 'disconnected';
-        this.emit('status', this.getStatusPayload());
-        resolve();
+        finish();
       });
 
       try {
         proc.kill();
       } catch {
         clearTimeout(timer);
-        this.status = 'disconnected';
-        this.emit('status', this.getStatusPayload());
-        resolve();
+        finish();
       }
     });
   }
@@ -315,24 +365,31 @@ class SingBoxManager extends EventEmitter {
   startStatsPolling(apiPort) {
     this.stopStatsPolling();
     this.lastTraffic = { upload: 0, download: 0, time: Date.now() };
+    this.statsPollMs = this.windowVisible ? 1000 : 5000;
 
     this.statsTimer = setInterval(async () => {
-      if (this.status !== 'connected') return;
+      if (this.status !== 'connected' || this.isPollingStats) return;
+      this.isPollingStats = true;
       try {
-        const res = await fetch(`http://127.0.0.1:${apiPort}/connections`);
+        const res = await fetch(`http://127.0.0.1:${apiPort}/connections`, {
+          signal: AbortSignal.timeout(3000)
+        });
         if (!res.ok) return;
         const data = await res.json();
         const now = Date.now();
         const dt = Math.max((now - this.lastTraffic.time) / 1000, 0.5);
         const dlTotal = data.downloadTotal || 0;
         const ulTotal = data.uploadTotal || 0;
-        const dlSpeed = Math.max(0, Math.round((dlTotal - this.lastTraffic.download) / dt));
-        const ulSpeed = Math.max(0, Math.round((ulTotal - this.lastTraffic.upload) / dt));
+        const totalDeltaDl = Math.max(0, dlTotal - this.lastTraffic.download);
+        const totalDeltaUl = Math.max(0, ulTotal - this.lastTraffic.upload);
+        const dlSpeed = Math.max(0, Math.round(totalDeltaDl / dt));
+        const ulSpeed = Math.max(0, Math.round(totalDeltaUl / dt));
         this.lastTraffic = { upload: ulTotal, download: dlTotal, time: now };
 
         const rawConns = data.connections || [];
         const activeIds = new Set();
         const perAppTick = new Map();
+        const perAppDeltasMap = new Map();
 
         for (const c of rawConns) {
           activeIds.add(c.id);
@@ -349,18 +406,27 @@ class SingBoxManager extends EventEmitter {
           const dUl = Math.max(0, ul - prev.ul);
           this.connPrevBytes.set(c.id, { dl, ul });
 
+          if (dDl > 0 || dUl > 0) {
+            const ad = perAppDeltasMap.get(procName) || { name: procName, dDl: 0, dUl: 0 };
+            ad.dDl += dDl;
+            ad.dUl += dUl;
+            perAppDeltasMap.set(procName, ad);
+          }
+
           // Update session totals per app
           if (!this.appSessionTotals.has(procName)) {
             this.appSessionTotals.set(procName, {
               totalDl: 0,
               totalUl: 0,
               vpnBytes: 0,
-              directBytes: 0
+              directBytes: 0,
+              lastSeen: now
             });
           }
           const sess = this.appSessionTotals.get(procName);
           sess.totalDl += dDl;
           sess.totalUl += dUl;
+          sess.lastSeen = now;
           if (isVpn) sess.vpnBytes += dDl + dUl;
           else sess.directBytes += dDl + dUl;
 
@@ -395,7 +461,31 @@ class SingBoxManager extends EventEmitter {
           if (!activeIds.has(id)) this.connPrevBytes.delete(id);
         }
 
-        // Build unified per-app monitor array (combining active + session apps)
+        // Prune oldest idle apps if tracked map exceeds maxTrackedApps
+        if (this.appSessionTotals.size > this.maxTrackedApps) {
+          const entries = Array.from(this.appSessionTotals.entries())
+            .filter(([name]) => !perAppTick.has(name))
+            .sort((a, b) => (a[1].lastSeen || 0) - (b[1].lastSeen || 0));
+          const toRemove = this.appSessionTotals.size - this.maxTrackedApps;
+          for (let i = 0; i < Math.min(toRemove, entries.length); i++) {
+            this.appSessionTotals.delete(entries[i][0]);
+            this.latestAppTargets.delete(entries[i][0]);
+          }
+        }
+
+        // Record persistent traffic history even when minimized (zero extra polling!)
+        if (totalDeltaDl > 0 || totalDeltaUl > 0 || perAppDeltasMap.size > 0) {
+          this.emit('traffic-delta', {
+            dDl: totalDeltaDl,
+            dUl: totalDeltaUl,
+            perAppDeltas: Array.from(perAppDeltasMap.values())
+          });
+        }
+
+        // Skip sending heavy renderer payloads when window is minimized/hidden
+        if (!this.windowVisible) return;
+
+        // Build unified per-app monitor array (capped to top 50 for UI)
         const appMonitors = [];
         const allAppNames = new Set([...this.appSessionTotals.keys(), ...perAppTick.keys()]);
         for (const name of allAppNames) {
@@ -435,23 +525,17 @@ class SingBoxManager extends EventEmitter {
             vpnBytes: sess.vpnBytes,
             directBytes: sess.directBytes,
             activeConns: tick.activeConns,
-            routeType,
-            targets: this.latestAppTargets.get(name) || []
+            routeType
           });
         }
 
-        // Sort: fastest active apps first, then by total bytes used
         appMonitors.sort((a, b) => b.totalSpeed - a.totalSpeed || b.totalBytes - a.totalBytes);
 
-        const connections = rawConns.slice(0, 60).map((c) => ({
-          id: c.id,
+        const connections = rawConns.slice(0, 50).map((c) => ({
           process: c.metadata?.processPath ? path.basename(c.metadata.processPath) : c.metadata?.process || 'System',
           host: c.metadata?.host || c.metadata?.destinationIP || '',
           port: c.metadata?.destinationPort || '',
-          network: (c.metadata?.network || 'tcp').toUpperCase(),
-          chains: c.chains || [],
-          upload: c.upload || 0,
-          download: c.download || 0
+          chains: c.chains || []
         }));
 
         this.emit('stats', {
@@ -461,12 +545,14 @@ class SingBoxManager extends EventEmitter {
           ulTotal,
           connectionCount: rawConns.length,
           connections,
-          appMonitors
+          appMonitors: appMonitors.slice(0, 50)
         });
       } catch {
         // ignore transient errors
+      } finally {
+        this.isPollingStats = false;
       }
-    }, 1000);
+    }, this.statsPollMs);
   }
 
   stopStatsPolling() {
@@ -474,6 +560,7 @@ class SingBoxManager extends EventEmitter {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
     }
+    this.isPollingStats = false;
   }
 
   getStatusPayload() {
