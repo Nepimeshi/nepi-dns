@@ -12,12 +12,13 @@
 
 ## Features
 
-* **Dual-Core Gaming Engine (`sing-box 1.14` + `Xray-core v26`):**
+* **Dual-Core Gaming Engine (`sing-box 1.14` + `Xray-core v26` + OpenVPN):**
   * Runs **TUN Mode** (`NepiDNS-TUN`) via `sing-box` so online games and launchers that ignore Windows System Proxy route seamlessly with full TCP + UDP support and loop-free DNS.
-  * Automatically chains **native `xray.exe`** for Xray v26 JSON configs—supporting **XHTTP**, **ML-DSA-65 Reality**, **Hysteria 2 (`finalmask` / `salamander`)**, **VLESS**, **VMess**, **Trojan**, **Shadowsocks**, and **TUIC**.
-* **Custom Subscriptions, JSON Import & Ping Sorting:**
-  * Supports Base64/plain share-link subscriptions, **Xray JSON array** subscriptions, **sing-box JSON**, and local **`.json` file import** (`+ Import JSON File`).
-  * **Sort servers by Lowest Ping, Gaming Ready status, or Name**, with parallel TCP ping testing.
+  * Automatically chains **native `xray.exe`** for Xray v26 JSON configs and `vless://` **XHTTP + Reality** links—supporting **XHTTP** (with `xmux` / `extra`), **ML-DSA-65 Reality**, **Hysteria 2 (`finalmask` / `salamander`)**, **VLESS**, **VMess**, **Trojan**, **Shadowsocks**, and **TUIC**.
+  * Supports **OpenVPN (`.ovpn`)** profiles via `openvpn.exe` + Wintun, including an in-app `auth-user-pass` credentials prompt.
+* **Custom Subscriptions, File Import & Ping Sorting:**
+  * Supports Base64/plain share-link subscriptions, **Xray JSON array** subscriptions, **sing-box JSON**, and local **`.json`, `.ovpn`, unencrypted `.npvt`, and `.txt` file import**.
+  * **Sort servers by Lowest Ping, Gaming Ready status, or Name**, with accurate remote RTT TCP ping testing even while connected in TUN Mode.
   * Tracks **subscription data limits** (Used / Total GB progress bar) and **expiration countdown** directly on the Dashboard and sidebar.
 * **Per-App Proxy (Split Tunneling):**
   * Route **Global (All Apps)**, **Only Selected Apps**, or **Bypass Selected Apps**.

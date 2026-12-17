@@ -23,10 +23,23 @@ function parseBool(val) {
   return val === '1' || val === 'true' || val === true;
 }
 
+function isLoopbackHost(host) {
+  const normalized = String(host || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
 function evaluateGamingCompat({ protocol, transport, security, host, sni }) {
   const t = (transport || 'tcp').toLowerCase();
   const s = (security || 'none').toLowerCase();
   const p = (protocol || '').toLowerCase();
+
+  if (isLoopbackHost(host)) {
+    return {
+      score: 'ok',
+      label: 'Local Test Profile',
+      note: 'Loopback local Xray server (127.0.0.1) — tests local tunnel forwarding only; verify proxied HTTPS before treating as internet-ready.'
+    };
+  }
 
   if (p === 'hysteria2' || p === 'tuic') {
     return {
@@ -83,10 +96,29 @@ function evaluateGamingCompat({ protocol, transport, security, host, sni }) {
 function buildTransport(type, params, fallbackHost) {
   const t = (type || 'tcp').toLowerCase();
   if (t === 'ws' || t === 'websocket') {
+    let cleanPath = params.path || '/';
+    let maxEarlyData = 0;
+    const qIdx = cleanPath.indexOf('?');
+    if (qIdx !== -1) {
+      const basePath = cleanPath.slice(0, qIdx) || '/';
+      const search = new URLSearchParams(cleanPath.slice(qIdx + 1));
+      const edVal = parseInt(search.get('ed'), 10);
+      if (!Number.isNaN(edVal) && edVal > 0) {
+        maxEarlyData = edVal;
+        search.delete('ed');
+      }
+      const remaining = search.toString();
+      cleanPath = remaining ? `${basePath}?${remaining}` : basePath;
+    }
+
     const transport = {
       type: 'ws',
-      path: params.path || '/'
+      path: cleanPath
     };
+    if (maxEarlyData > 0) {
+      transport.max_early_data = maxEarlyData;
+      transport.early_data_header_name = 'Sec-WebSocket-Protocol';
+    }
     const hostHeader = params.host || fallbackHost;
     if (hostHeader) {
       transport.headers = { Host: hostHeader };
@@ -152,6 +184,84 @@ function buildTLS(security, params, fallbackSni) {
   return tls;
 }
 
+function buildXrayVlessXhttpConfig({ host, port, uuid, params }) {
+  const security = (params.security || 'none').toLowerCase();
+  const user = {
+    id: uuid,
+    encryption: params.encryption || 'none'
+  };
+  if (params.flow) user.flow = params.flow;
+
+  const xhttpSettings = {
+    path: params.path || '/'
+  };
+  if (params.host) xhttpSettings.host = params.host;
+  if (params.mode) xhttpSettings.mode = params.mode;
+  if (params.extra) {
+    try {
+      const parsedExtra = JSON.parse(params.extra);
+      if (parsedExtra && typeof parsedExtra === 'object') {
+        xhttpSettings.extra = parsedExtra;
+      }
+    } catch {
+      // Ignore malformed extra JSON
+    }
+  }
+
+  const streamSettings = {
+    network: 'xhttp',
+    security,
+    xhttpSettings
+  };
+
+  if (security === 'reality') {
+    streamSettings.realitySettings = {
+      serverName: params.sni || params.servername || host,
+      fingerprint: params.fp || params.fingerprint || 'chrome',
+      publicKey: params.pbk || params.publicKey || '',
+      shortId: params.sid || params.shortId || ''
+    };
+    if (params.spx) streamSettings.realitySettings.spiderX = params.spx;
+  } else if (security === 'tls') {
+    streamSettings.tlsSettings = {
+      serverName: params.sni || params.servername || host,
+      allowInsecure: parseBool(params.allowInsecure || params.insecure)
+    };
+    if (params.fp || params.fingerprint) {
+      streamSettings.tlsSettings.fingerprint = params.fp || params.fingerprint;
+    }
+    if (params.alpn) {
+      streamSettings.tlsSettings.alpn = params.alpn
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+
+  return {
+    outbounds: [
+      {
+        tag: 'proxy',
+        protocol: 'vless',
+        settings: {
+          vnext: [
+            {
+              address: host,
+              port,
+              users: [user]
+            }
+          ]
+        },
+        streamSettings
+      },
+      {
+        tag: 'direct',
+        protocol: 'freedom'
+      }
+    ]
+  };
+}
+
 function parseVless(link, subId) {
   const url = new URL(link);
   const uuid = safeDecodeURIComponent(url.username);
@@ -184,7 +294,8 @@ function parseVless(link, subId) {
     sni: params.sni || params.host || ''
   });
 
-  return {
+  const isXhttp = transportType.toLowerCase() === 'xhttp' || transportType.toLowerCase() === 'splithttp';
+  const node = {
     id: makeId(link),
     subId: subId || 'manual',
     name,
@@ -199,6 +310,10 @@ function parseVless(link, subId) {
     rawLink: link,
     outbound
   };
+  if (isXhttp) {
+    node.xrayConfig = buildXrayVlessXhttpConfig({ host, port, uuid, params });
+  }
+  return node;
 }
 
 function parseVmess(link, subId) {
@@ -805,9 +920,53 @@ function parseJsonSubscription(text, subId) {
   return nodes;
 }
 
+function isOpenVpnConfig(text) {
+  if (!text || typeof text !== 'string') return false;
+  const hasRemote = /^\s*remote\s+\S+/im.test(text);
+  const hasDirective =
+    /^\s*(client|dev\s+(tun|tap)|proto\s+(udp|tcp)|auth-user-pass)\b/im.test(text) ||
+    /<(ca|cert|key|tls-auth|tls-crypt)>/i.test(text);
+  return hasRemote && hasDirective;
+}
+
+function parseOpenVpnConfig(text, subId = 'manual', fallbackName = '') {
+  const cleanText = String(text || '').trim();
+  const remoteMatch = cleanText.match(/^\s*remote\s+([^\s#;]+)(?:\s+(\d+))?/im);
+  const host = remoteMatch ? remoteMatch[1] : 'openvpn';
+  const port = remoteMatch && remoteMatch[2] ? parseInt(remoteMatch[2], 10) || 1194 : 1194;
+  const protoMatch = cleanText.match(/^\s*proto\s+(udp|tcp)\b/im);
+  const proto = protoMatch ? protoMatch[1].toLowerCase() : 'udp';
+  const requiresAuth = /^\s*auth-user-pass\s*$/im.test(cleanText);
+  const name = fallbackName || `${host}:${port}`;
+
+  return {
+    id: makeId(`ovpn:${cleanText}`),
+    subId: subId || 'manual',
+    name,
+    protocol: 'OpenVPN',
+    host,
+    port,
+    transport: proto.toUpperCase(),
+    security: 'TLS',
+    gamingScore: proto === 'udp' ? 'great' : 'good',
+    gamingLabel: proto === 'udp' ? 'Gaming Ready (OpenVPN UDP)' : 'OpenVPN TCP',
+    gamingNote: 'Native OpenVPN tunnel (requires openvpn.exe + Admin TUN/Wintun).',
+    rawLink: '',
+    ovpnConfig: cleanText,
+    requiresAuth,
+    ovpnAuth: null,
+    outbound: { type: 'direct', tag: 'proxy' }
+  };
+}
+
 function parseSubscriptionContent(content, subId = 'manual') {
   if (!content || typeof content !== 'string') return [];
   let text = content.trim();
+
+  // 0. OpenVPN (.ovpn) config
+  if (isOpenVpnConfig(text)) {
+    return [parseOpenVpnConfig(text, subId)];
+  }
 
   // 1. Try JSON subscription (Xray JSON array, single Xray JSON, or sing-box JSON)
   if (text.startsWith('[') || text.startsWith('{')) {
@@ -860,5 +1019,7 @@ function parseUserInfoHeader(headerVal) {
 module.exports = {
   parseLink,
   parseSubscriptionContent,
-  parseUserInfoHeader
+  parseUserInfoHeader,
+  isOpenVpnConfig,
+  parseOpenVpnConfig
 };

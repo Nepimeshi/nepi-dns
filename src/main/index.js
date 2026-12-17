@@ -37,7 +37,9 @@ function slimStateForRenderer(state) {
       security: n.security,
       gamingScore: n.gamingScore,
       gamingLabel: n.gamingLabel,
-      gamingNote: n.gamingNote
+      gamingNote: n.gamingNote,
+      requiresAuth: Boolean(n.requiresAuth),
+      hasOvpnAuth: Boolean(n.ovpnAuth && n.ovpnAuth.username)
     }))
   };
 }
@@ -54,6 +56,13 @@ function getXrayBinPath() {
     return path.join(process.resourcesPath, 'bin', 'xray.exe');
   }
   return path.join(APP_ROOT, 'bin', 'xray.exe');
+}
+
+function getOpenVpnBinPath() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'bin', 'openvpn.exe');
+  }
+  return path.join(APP_ROOT, 'bin', 'openvpn.exe');
 }
 
 function createWindow() {
@@ -340,11 +349,20 @@ function registerIPC() {
     return { addedCount: added.length, state };
   });
 
+  ipcMain.handle('nodes:set-ovpn-auth', async (_, { nodeId, username, password }) => {
+    const state = store.getState();
+    const node = state.nodes.find((n) => n.id === nodeId);
+    if (!node) throw new Error('Server not found.');
+    node.ovpnAuth = { username: String(username || '').trim(), password: String(password || '') };
+    store.save();
+    return slimStateForRenderer(state);
+  });
+
   ipcMain.handle('nodes:import-json-files', async () => {
     const fs = require('fs');
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Import V2Ray / Xray / sing-box JSON Config Files',
-      filters: [{ name: 'JSON Config Files', extensions: ['json', 'txt'] }],
+      title: 'Import Config Files (.json, .ovpn, .npvt, .txt)',
+      filters: [{ name: 'VPN Config Files', extensions: ['json', 'ovpn', 'npvt', 'txt'] }],
       properties: ['openFile', 'multiSelections']
     });
     if (res.canceled || !res.filePaths.length) return { canceled: true, addedCount: 0, state: store.getState() };
@@ -352,11 +370,15 @@ function registerIPC() {
     const state = store.getState();
     const existingIds = new Set(state.nodes.map((n) => n.id));
     let addedCount = 0;
+    let skippedEncryptedNpvt = false;
 
     for (const fp of res.filePaths) {
       try {
         const content = fs.readFileSync(fp, 'utf8');
         const parsed = parseSubscriptionContent(content, 'manual');
+        if (path.extname(fp).toLowerCase() === '.npvt' && parsed.length === 0) {
+          skippedEncryptedNpvt = true;
+        }
         for (const n of parsed) {
           if (!n.name || n.name === `${n.host}:${n.port}`) {
             n.name = path.basename(fp, path.extname(fp));
@@ -371,7 +393,10 @@ function registerIPC() {
     }
 
     if (addedCount === 0) {
-      throw new Error('No new valid V2Ray/Xray/sing-box configs found in the selected file(s).');
+      if (skippedEncryptedNpvt) {
+        throw new Error('This .npvt file appears to be encrypted/locked by NapsternetV and cannot be imported.');
+      }
+      throw new Error('No new valid V2Ray/Xray/sing-box/OpenVPN configs found in the selected file(s).');
     }
     if (!state.selectedNodeId && state.nodes.length > 0) {
       state.selectedNodeId = state.nodes[0].id;
@@ -500,7 +525,7 @@ app.whenReady().then(() => {
   store = new Store(userDataDir);
   trafficStore = new TrafficStore(userDataDir);
   notifier = new ConnectionNotifier(iconPath, () => store.getState().settings.connectionNotifications !== false);
-  manager = new SingBoxManager(getSingBoxBinPath(), getXrayBinPath(), userDataDir);
+  manager = new SingBoxManager(getSingBoxBinPath(), getXrayBinPath(), userDataDir, getOpenVpnBinPath());
 
   manager.on('status', (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -538,7 +563,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', async (e) => {
   if (trafficStore) trafficStore.flush();
-  if (manager && (manager.proc || manager.systemProxyEnabled)) {
+  if (manager && (manager.proc || manager.ovpnProc || manager.systemProxyEnabled)) {
     e.preventDefault();
     await manager.disconnect(true, false);
     if (trafficStore) trafficStore.flush();

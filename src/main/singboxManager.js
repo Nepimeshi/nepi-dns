@@ -6,14 +6,18 @@ const { EventEmitter } = require('events');
 const { buildSingBoxConfig, buildXrayConfig } = require('../core/configBuilder');
 
 class SingBoxManager extends EventEmitter {
-  constructor(binPath, xrayBinPath, userDataDir) {
+  constructor(binPath, xrayBinPath, userDataDir, ovpnBinPath = null) {
     super();
     this.binPath = binPath;
     this.xrayBinPath = xrayBinPath;
+    this.ovpnBinPath = ovpnBinPath;
     this.configPath = path.join(userDataDir, 'runtime-config.json');
     this.xrayConfigPath = path.join(userDataDir, 'runtime-xray.json');
+    this.ovpnConfigPath = path.join(userDataDir, 'runtime-openvpn.ovpn');
+    this.ovpnAuthPath = path.join(userDataDir, 'runtime-openvpn-auth.txt');
     this.proc = null;
     this.xrayProc = null;
+    this.ovpnProc = null;
     this.status = 'disconnected'; // 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
     this.activeNode = null;
     this.activeSettings = null;
@@ -147,16 +151,41 @@ class SingBoxManager extends EventEmitter {
     });
   }
 
+  resolveOpenVpnBinPath() {
+    const candidates = [
+      this.ovpnBinPath,
+      'C:\\Program Files\\OpenVPN\\bin\\openvpn.exe',
+      'C:\\Program Files (x86)\\OpenVPN\\bin\\openvpn.exe'
+    ];
+    for (const candidate of candidates) {
+      if (candidate && fs.existsSync(candidate)) return candidate;
+    }
+    const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+    for (const dir of pathEntries) {
+      const full = path.join(dir, 'openvpn.exe');
+      if (fs.existsSync(full)) return full;
+    }
+    return null;
+  }
+
   async connect(node, settings, selectedApps, blockedApps = [], appSpeedLimits = {}, { isAutoApply = false } = {}) {
-    if (this.proc) {
+    if (this.proc || this.ovpnProc) {
       await this.disconnect(false, false);
+    }
+
+    const isAdmin = await this.checkIsAdmin();
+
+    if (node.ovpnConfig || node.protocol === 'OpenVPN') {
+      if (!isAdmin) {
+        throw new Error('ADMIN_REQUIRED');
+      }
+      return await this.connectOpenVpn(node, settings, appSpeedLimits, { isAutoApply });
     }
 
     if (!fs.existsSync(this.binPath)) {
       throw new Error(`sing-box.exe not found at ${this.binPath}`);
     }
 
-    const isAdmin = await this.checkIsAdmin();
     if (settings.tunMode && !isAdmin) {
       throw new Error('ADMIN_REQUIRED');
     }
@@ -289,6 +318,100 @@ class SingBoxManager extends EventEmitter {
     });
   }
 
+  async connectOpenVpn(node, settings, appSpeedLimits = {}, { isAutoApply = false } = {}) {
+    const ovpnBin = this.resolveOpenVpnBinPath();
+    if (!ovpnBin) {
+      throw new Error('OpenVPN binary (openvpn.exe) not found. Install OpenVPN Community or place openvpn.exe in bin/.');
+    }
+
+    this.intentionalDisconnect = false;
+    this.status = 'connecting';
+    this.activeNode = node;
+    this.activeSettings = settings;
+    this.connPrevBytes.clear();
+    this.emit('status', this.getStatusPayload());
+
+    fs.mkdirSync(path.dirname(this.ovpnConfigPath), { recursive: true });
+    fs.writeFileSync(this.ovpnConfigPath, node.ovpnConfig, 'utf8');
+
+    const args = ['--config', this.ovpnConfigPath, '--windows-driver', 'wintun'];
+    if (node.ovpnAuth && node.ovpnAuth.username) {
+      fs.writeFileSync(
+        this.ovpnAuthPath,
+        `${node.ovpnAuth.username}\n${node.ovpnAuth.password || ''}\n`,
+        'utf8'
+      );
+      args.push('--auth-user-pass', this.ovpnAuthPath);
+    }
+
+    if (appSpeedLimits) {
+      for (const [exe, kbps] of Object.entries(appSpeedLimits)) {
+        if (kbps > 0) this.applyAppSpeedLimit(exe, kbps);
+      }
+    }
+
+    this.pushLog('info', `Starting Nepi DNS (OpenVPN Wintun) -> ${node.name}`);
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const proc = spawn(ovpnBin, args, {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      this.ovpnProc = proc;
+
+      const onOutput = (data) => {
+        const text = data.toString('utf8');
+        for (const line of text.split(/\r?\n/)) {
+          if (!line.trim()) continue;
+          const level = /ERROR|FATAL|AUTH_FAILED/i.test(line) ? 'error' : /WARN/i.test(line) ? 'warn' : 'info';
+          this.pushLog(level, `[openvpn] ${line}`);
+          if (!settled && /AUTH_FAILED/i.test(line)) {
+            settled = true;
+            this.cleanupProcessState();
+            reject(new Error('OpenVPN authentication failed (AUTH_FAILED).'));
+            return;
+          }
+          if (!settled && /Initialization Sequence Completed/i.test(line)) {
+            settled = true;
+            this.status = 'connected';
+            this.emit('status', this.getStatusPayload());
+            this.emit('connection-event', { type: 'connected', serverName: node.name, isAutoApply });
+            resolve(this.getStatusPayload());
+          }
+        }
+      };
+
+      proc.stdout.on('data', onOutput);
+      proc.stderr.on('data', onOutput);
+
+      proc.on('error', (err) => {
+        this.pushLog('error', `Failed to start openvpn.exe: ${err.message}`);
+        this.cleanupProcessState();
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      });
+
+      proc.on('exit', (code) => {
+        this.pushLog('warn', `openvpn.exe exited (code ${code})`);
+        const wasConnecting = this.status === 'connecting';
+        const wasConnected = this.status === 'connected';
+        const droppedServer = this.activeNode?.name || 'server';
+        const wasIntentional = this.intentionalDisconnect;
+        this.cleanupProcessState();
+        if (wasConnected && !wasIntentional) {
+          this.emit('connection-event', { type: 'dropped', serverName: droppedServer });
+        }
+        if (!settled && wasConnecting) {
+          settled = true;
+          reject(new Error(`openvpn.exe exited early (code ${code}). Check Live Monitor logs.`));
+        }
+      });
+    });
+  }
+
   cleanupProcessState() {
     this.stopStatsPolling();
     if (this.systemProxyEnabled) {
@@ -300,6 +423,15 @@ class SingBoxManager extends EventEmitter {
       } catch {}
       this.xrayProc = null;
     }
+    if (this.ovpnProc) {
+      try {
+        this.ovpnProc.kill();
+      } catch {}
+      this.ovpnProc = null;
+    }
+    try {
+      if (fs.existsSync(this.ovpnAuthPath)) fs.unlinkSync(this.ovpnAuthPath);
+    } catch {}
     this.proc = null;
     this.status = 'disconnected';
     this.emit('status', this.getStatusPayload());
@@ -321,7 +453,14 @@ class SingBoxManager extends EventEmitter {
       } catch {}
       this.xrayProc = null;
     }
-    if (!this.proc) {
+    try {
+      if (fs.existsSync(this.ovpnAuthPath)) fs.unlinkSync(this.ovpnAuthPath);
+    } catch {}
+
+    const activeProc = this.proc || this.ovpnProc;
+    this.proc = null;
+    this.ovpnProc = null;
+    if (!activeProc) {
       this.status = 'disconnected';
       this.emit('status', this.getStatusPayload());
       if (wasConnected && notifyUser) {
@@ -330,8 +469,6 @@ class SingBoxManager extends EventEmitter {
       return;
     }
 
-    const proc = this.proc;
-    this.proc = null;
     return new Promise((resolve) => {
       const finish = () => {
         this.status = 'disconnected';
@@ -343,18 +480,18 @@ class SingBoxManager extends EventEmitter {
       };
       const timer = setTimeout(() => {
         try {
-          proc.kill('SIGKILL');
+          activeProc.kill('SIGKILL');
         } catch {}
         finish();
       }, 1400);
 
-      proc.once('exit', () => {
+      activeProc.once('exit', () => {
         clearTimeout(timer);
         finish();
       });
 
       try {
-        proc.kill();
+        activeProc.kill();
       } catch {
         clearTimeout(timer);
         finish();
@@ -574,10 +711,12 @@ class SingBoxManager extends EventEmitter {
   }
 
   testTcpPing(host, port, timeoutMs = 3000) {
+    const measureRemoteRtt = this.status === 'connected' && Boolean(this.activeSettings?.tunMode);
     return new Promise((resolve) => {
       const start = Date.now();
       const socket = new net.Socket();
       let done = false;
+      let connected = false;
 
       const finish = (ms) => {
         if (done) return;
@@ -587,9 +726,30 @@ class SingBoxManager extends EventEmitter {
       };
 
       socket.setTimeout(timeoutMs);
-      socket.once('connect', () => finish(Date.now() - start));
+      socket.once('connect', () => {
+        if (!measureRemoteRtt) {
+          finish(Date.now() - start);
+          return;
+        }
+        connected = true;
+        try {
+          socket.write(`HEAD / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+        } catch {
+          finish(-1);
+        }
+      });
+
+      if (measureRemoteRtt) {
+        const finishIfConnected = () => finish(connected ? Math.max(1, Date.now() - start) : -1);
+        socket.once('data', finishIfConnected);
+        socket.once('end', finishIfConnected);
+        socket.once('close', finishIfConnected);
+        socket.once('error', finishIfConnected);
+      } else {
+        socket.once('error', () => finish(-1));
+      }
+
       socket.once('timeout', () => finish(-1));
-      socket.once('error', () => finish(-1));
       try {
         socket.connect(port, host);
       } catch {

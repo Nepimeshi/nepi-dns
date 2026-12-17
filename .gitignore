@@ -9,6 +9,7 @@ installer/payload.zip
 
 # Downloaded Core Binaries (fetched by scripts/build-all.ps1)
 bin/*.exe
+bin/*.dll
 bin/*.zip
 bin/tmp/
 bin/xtmp/

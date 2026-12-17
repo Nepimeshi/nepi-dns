@@ -10,6 +10,7 @@ let latestConnections = [];
 let activeView = 'dashboard';
 let historyPeriod = 'daily';
 let historyOffset = 0;
+let pendingOvpnConnectNodeId = null;
 
 // Bounded circular log buffer (never exceeds MAX_RENDER_LOGS in JS or DOM)
 const MAX_RENDER_LOGS = 200;
@@ -885,6 +886,16 @@ async function handleToggleConnect(forceNodeId = null, clickEvent = null) {
     toast('Disconnected from Nepi DNS', 'info');
     return;
   }
+  const targetId = forceNodeId || appState?.selectedNodeId;
+  const targetNode = (appState?.nodes || []).find((n) => n.id === targetId);
+  if (targetNode && targetNode.protocol === 'OpenVPN' && targetNode.requiresAuth && !targetNode.hasOvpnAuth) {
+    pendingOvpnConnectNodeId = targetId;
+    $('ovpnUserInput').value = '';
+    $('ovpnPassInput').value = '';
+    $('modalOvpnAuth').classList.remove('hidden');
+    $('ovpnUserInput').focus();
+    return;
+  }
   try {
     await window.nepi.connect(forceNodeId);
     const rect = $('btnPower').getBoundingClientRect();
@@ -970,7 +981,7 @@ function bindEvents() {
       appState = res.state;
       renderAll();
       spawnFlutter(e.clientX, e.clientY);
-      toast(`Imported ${res.addedCount} server(s) from JSON file!`, 'success');
+      toast(`Imported ${res.addedCount} server(s) from config file!`, 'success');
     } catch (err) {
       toast(err.message || 'Failed to import JSON file', 'error');
     }
@@ -1017,6 +1028,22 @@ function bindEvents() {
       toast(`Imported ${res.addedCount} server(s)!`, 'success');
     } catch (err) {
       toast(err.message || 'Invalid links', 'error');
+    }
+  };
+
+  $('btnConfirmOvpnAuth').onclick = async (e) => {
+    const username = $('ovpnUserInput').value.trim();
+    const password = $('ovpnPassInput').value;
+    if (!username) return toast('Enter your OpenVPN username', 'error');
+    if (!pendingOvpnConnectNodeId) return $('modalOvpnAuth').classList.add('hidden');
+    try {
+      appState = await window.nepi.setOvpnAuth(pendingOvpnConnectNodeId, username, password);
+      $('modalOvpnAuth').classList.add('hidden');
+      const nid = pendingOvpnConnectNodeId;
+      pendingOvpnConnectNodeId = null;
+      await handleToggleConnect(nid, e);
+    } catch (err) {
+      toast(err.message || 'Failed to save OpenVPN credentials', 'error');
     }
   };
 

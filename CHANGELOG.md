@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.0] - 2026-12-17
+### Fixed
+* **TUN Mode `1ms` Ping Bug:** Fixed `testTcpPing()` reporting `1ms` for all servers when connected in TUN mode; when TUN mode is active, pings now send a lightweight probe and measure real remote round-trip latency (or `-1` on timeout/failure).
+* **VLESS XHTTP + Reality & WebSocket Early Data:** Added native Xray Dual-Core (`xrayConfig`) generation for `vless://` links using `type=xhttp` / `splithttp`, and fixed `buildTransport()` to extract WebSocket `?ed=N` query parameters into `max_early_data` and `early_data_header_name` (`Sec-WebSocket-Protocol`).
+* **HiDPI Windows Setup Wizard:** Enabled Per-Monitor v2 DPI awareness and DPI-scaled layout in `installer/wizard.ps1` so `Nepi DNS Setup.exe` renders sharply at native resolution on scaled displays.
+
+### Added
+* **OpenVPN (`.ovpn`) Support:** Parse and connect `.ovpn` configs via `openvpn.exe` (`--windows-driver wintun`), with an in-app `auth-user-pass` credentials prompt (`#modalOvpnAuth`) and automatic process/auth cleanup.
+* **Unencrypted `.npvt` File Import:** Added `.npvt` and `.ovpn` support to the config file importer (`+ Import JSON File`), with a clear error message when an `.npvt` file is encrypted/locked by NapsternetV.
+
 ## [1.1.0] - 2026-11-28
 ### Major Memory & Performance Bugfix (−73% RAM)
 * **Fixed 1+ GB Electron RAM Consumption:** Eliminated 408 MB GPU process overhead (disabled unnecessary hardware acceleration, replaced GPU `filter: blur(90px)` & `backdrop-filter` surfaces with pure CSS gradients, and converted `fxCanvas` to on-demand 0 FPS idle rendering).

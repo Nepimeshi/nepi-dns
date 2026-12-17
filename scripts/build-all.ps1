@@ -40,6 +40,12 @@ Copy-Item -Path "$root\node_modules\electron\dist\*" -Destination $out -Recurse 
 Rename-Item -Path "$out\electron.exe" -NewName "Nepi DNS.exe" -Force
 Copy-Item -Path "$root\src", "$root\assets", "$root\package.json" -Destination "$out\resources\app" -Recurse -Force
 Copy-Item -Path "$root\bin\sing-box.exe", "$root\bin\xray.exe" -Destination "$out\resources\bin" -Force
+if (Test-Path "$root\bin\openvpn.exe") {
+  Copy-Item -Path "$root\bin\openvpn.exe" -Destination "$out\resources\bin" -Force
+}
+if (Test-Path "$root\bin\wintun.dll") {
+  Copy-Item -Path "$root\bin\wintun.dll" -Destination "$out\resources\bin" -Force
+}
 Remove-Item -Path "$out\resources\default_app.asar" -ErrorAction SilentlyContinue
 
 # 5. Build Nepi DNS Setup.exe installer wizard

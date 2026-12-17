@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('nepi', {
   deleteSubscription: (subId) => ipcRenderer.invoke('sub:delete', subId),
   importLinks: (text) => ipcRenderer.invoke('nodes:import', text),
   importJsonFiles: () => ipcRenderer.invoke('nodes:import-json-files'),
+  setOvpnAuth: (nodeId, username, password) => ipcRenderer.invoke('nodes:set-ovpn-auth', { nodeId, username, password }),
   deleteNode: (nodeId) => ipcRenderer.invoke('nodes:delete', nodeId),
   selectNode: (nodeId) => ipcRenderer.invoke('nodes:select', nodeId),
   pingNode: (nodeId) => ipcRenderer.invoke('nodes:ping', nodeId),

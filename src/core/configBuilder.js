@@ -96,6 +96,12 @@ function buildSingBoxConfig(node, settings = {}) {
 
   const routeRules = [];
 
+  // Prevent Nepi DNS / sing-box / local xray processes from looping or being DNS-hijacked
+  routeRules.push({
+    process_name: ['sing-box.exe', 'xray.exe', 'Nepi DNS.exe', 'NepiDNS.exe', 'electron.exe'],
+    outbound: 'direct'
+  });
+
   if (sniff) {
     routeRules.push({
       action: 'sniff',
@@ -106,12 +112,6 @@ function buildSingBoxConfig(node, settings = {}) {
   routeRules.push({
     protocol: 'dns',
     action: 'hijack-dns'
-  });
-
-  // Prevent Nepi DNS / sing-box / xray itself from looping
-  routeRules.push({
-    process_name: ['sing-box.exe', 'xray.exe', 'Nepi DNS.exe', 'NepiDNS.exe', 'electron.exe'],
-    outbound: 'direct'
   });
 
   // Complete Internet Block for blocked apps (blocks both VPN and direct internet!)

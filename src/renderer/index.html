@@ -597,6 +597,22 @@
     </div>
   </div>
 
+  <!-- MODAL: OpenVPN Credentials -->
+  <div id="modalOvpnAuth" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>OpenVPN Credentials</h3>
+      <p class="muted">This OpenVPN profile requires a username and password (<code>auth-user-pass</code>).</p>
+      <label class="field-label">Username</label>
+      <input type="text" id="ovpnUserInput" class="input" placeholder="Enter OpenVPN username" />
+      <label class="field-label">Password</label>
+      <input type="password" id="ovpnPassInput" class="input" placeholder="Enter OpenVPN password" />
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal="modalOvpnAuth">Cancel</button>
+        <button id="btnConfirmOvpnAuth" class="btn btn-primary flutter-btn">Save &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Donate / Support -->
   <div id="modalDonate" class="modal-backdrop hidden">
     <div class="modal modal-wide">
